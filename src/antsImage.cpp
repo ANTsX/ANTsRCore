@@ -1773,8 +1773,11 @@ return Rcpp::wrap(NA_REAL); //not reached
 /*
  * Checks that every (1-based) index is inside the image. The indices form a
  * Cartesian product, so checking each dimension separately covers every voxel
- * that will be read or written. As in R (x[NULL, 1]), an empty index vector
- * selects no voxels; ANTsR expands missing indices itself before calling.
+ * that will be read or written.
+ *
+ * An empty index vector (x[NULL, 1]) is an error: it used to be read from or
+ * written past a zero-length vector. To select a whole dimension, ANTsR fills
+ * in the full index range for a missing index (x[, 1]) before calling.
  */
 template< class ImageType >
 bool antsr_check_indices( const ImageType * image,
@@ -1782,6 +1785,11 @@ bool antsr_check_indices( const ImageType * image,
 {
   for( unsigned int i = 0; i < ImageType::ImageDimension; ++i )
     {
+    if( indices[i].size() == 0 )
+      {
+      Rcpp::stop( "index for dimension " + std::to_string( i + 1 ) +
+                  " is empty; leave it missing to select the whole dimension" );
+      }
     const double size = image->GetLargestPossibleRegion().GetSize(i);
     for( size_t j = 0; j < indices[i].size(); ++j )
       {
