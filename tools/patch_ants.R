@@ -27,6 +27,8 @@ patch_file <- function(file, old, new) {
 # (positional arguments) or nothing unless verbose (flag arguments). Print
 # the exception message. std::cout/std::cerr reach the R console through
 # antsr_redirect.h.
+# Upstream fix: https://github.com/ANTsX/ANTs/pull/2084. Remove this patch
+# (and this script, if it is the last one) once antstag includes it.
 n3 <- "Examples/N3BiasFieldCorrection.cxx"
 patch_file(n3,
   old = c(
