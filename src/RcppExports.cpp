@@ -373,30 +373,6 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
-// antsImageArith
-SEXP antsImageArith(SEXP r_in_image1, SEXP r_in_image2, SEXP r_op);
-RcppExport SEXP _ANTsRCore_antsImageArith(SEXP r_in_image1SEXP, SEXP r_in_image2SEXP, SEXP r_opSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< SEXP >::type r_in_image1(r_in_image1SEXP);
-    Rcpp::traits::input_parameter< SEXP >::type r_in_image2(r_in_image2SEXP);
-    Rcpp::traits::input_parameter< SEXP >::type r_op(r_opSEXP);
-    rcpp_result_gen = Rcpp::wrap(antsImageArith(r_in_image1, r_in_image2, r_op));
-    return rcpp_result_gen;
-END_RCPP
-}
-// antsImage_isna
-SEXP antsImage_isna(SEXP r_antsimage);
-RcppExport SEXP _ANTsRCore_antsImage_isna(SEXP r_antsimageSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< SEXP >::type r_antsimage(r_antsimageSEXP);
-    rcpp_result_gen = Rcpp::wrap(antsImage_isna(r_antsimage));
-    return rcpp_result_gen;
-END_RCPP
-}
 // antsImage_dim
 SEXP antsImage_dim(SEXP r_antsimage);
 RcppExport SEXP _ANTsRCore_antsImage_dim(SEXP r_antsimageSEXP) {
@@ -611,20 +587,6 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< SEXP >::type r_direction(r_directionSEXP);
     Rcpp::traits::input_parameter< SEXP >::type r_components(r_componentsSEXP);
     rcpp_result_gen = Rcpp::wrap(antsImage_asantsImage(r_vector, r_pixeltype, r_spacing, r_origin, r_direction, r_components));
-    return rcpp_result_gen;
-END_RCPP
-}
-// antsImage_RelationalOperators
-SEXP antsImage_RelationalOperators(SEXP r_antsimage, SEXP r_value, SEXP r_antsregion, SEXP r_operator);
-RcppExport SEXP _ANTsRCore_antsImage_RelationalOperators(SEXP r_antsimageSEXP, SEXP r_valueSEXP, SEXP r_antsregionSEXP, SEXP r_operatorSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< SEXP >::type r_antsimage(r_antsimageSEXP);
-    Rcpp::traits::input_parameter< SEXP >::type r_value(r_valueSEXP);
-    Rcpp::traits::input_parameter< SEXP >::type r_antsregion(r_antsregionSEXP);
-    Rcpp::traits::input_parameter< SEXP >::type r_operator(r_operatorSEXP);
-    rcpp_result_gen = Rcpp::wrap(antsImage_RelationalOperators(r_antsimage, r_value, r_antsregion, r_operator));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -1471,22 +1433,6 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
-// makeImageR
-SEXP makeImageR(SEXP r_pixeltype, SEXP r_size, SEXP r_spacing, SEXP r_origin, SEXP r_direction, SEXP r_components);
-RcppExport SEXP _ANTsRCore_makeImageR(SEXP r_pixeltypeSEXP, SEXP r_sizeSEXP, SEXP r_spacingSEXP, SEXP r_originSEXP, SEXP r_directionSEXP, SEXP r_componentsSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< SEXP >::type r_pixeltype(r_pixeltypeSEXP);
-    Rcpp::traits::input_parameter< SEXP >::type r_size(r_sizeSEXP);
-    Rcpp::traits::input_parameter< SEXP >::type r_spacing(r_spacingSEXP);
-    Rcpp::traits::input_parameter< SEXP >::type r_origin(r_originSEXP);
-    Rcpp::traits::input_parameter< SEXP >::type r_direction(r_directionSEXP);
-    Rcpp::traits::input_parameter< SEXP >::type r_components(r_componentsSEXP);
-    rcpp_result_gen = Rcpp::wrap(makeImageR(r_pixeltype, r_size, r_spacing, r_origin, r_direction, r_components));
-    return rcpp_result_gen;
-END_RCPP
-}
 // mergeChannelsR
 SEXP mergeChannelsR(SEXP r_imageList);
 RcppExport SEXP _ANTsRCore_mergeChannelsR(SEXP r_imageListSEXP) {
@@ -1533,26 +1479,6 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< SEXP >::type r_doProj(r_doProjSEXP);
     Rcpp::traits::input_parameter< SEXP >::type r_verbose(r_verboseSEXP);
     rcpp_result_gen = Rcpp::wrap(patchAnalysis(r_inimg, r_maskimg, r_outimg, r_patchRadius, r_patchSamples, r_patchVar, r_meanCenter, r_canonicalFrame, r_evecBasis, r_rotInvar, r_doProj, r_verbose));
-    return rcpp_result_gen;
-END_RCPP
-}
-// rcpp_hello_world22
-List rcpp_hello_world22();
-RcppExport SEXP _ANTsRCore_rcpp_hello_world22() {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    rcpp_result_gen = Rcpp::wrap(rcpp_hello_world22());
-    return rcpp_result_gen;
-END_RCPP
-}
-// rcpp_hello_world33
-List rcpp_hello_world33();
-RcppExport SEXP _ANTsRCore_rcpp_hello_world33() {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    rcpp_result_gen = Rcpp::wrap(rcpp_hello_world33());
     return rcpp_result_gen;
 END_RCPP
 }
@@ -1752,8 +1678,6 @@ static const R_CallMethodDef CallEntries[] = {
     {"_ANTsRCore_AntsApplyTransforms", (DL_FUNC) &_ANTsRCore_AntsApplyTransforms, 1},
     {"_ANTsRCore_AntsApplyTransformsToPoints", (DL_FUNC) &_ANTsRCore_AntsApplyTransformsToPoints, 1},
     {"_ANTsRCore_antsImage", (DL_FUNC) &_ANTsRCore_antsImage, 3},
-    {"_ANTsRCore_antsImageArith", (DL_FUNC) &_ANTsRCore_antsImageArith, 3},
-    {"_ANTsRCore_antsImage_isna", (DL_FUNC) &_ANTsRCore_antsImage_isna, 1},
     {"_ANTsRCore_antsImage_dim", (DL_FUNC) &_ANTsRCore_antsImage_dim, 1},
     {"_ANTsRCore_antsImage_asVector", (DL_FUNC) &_ANTsRCore_antsImage_asVector, 3},
     {"_ANTsRCore_antsImage_GetNeighborhoodMatrix", (DL_FUNC) &_ANTsRCore_antsImage_GetNeighborhoodMatrix, 7},
@@ -1771,7 +1695,6 @@ static const R_CallMethodDef CallEntries[] = {
     {"_ANTsRCore_antsImage_SetRegion", (DL_FUNC) &_ANTsRCore_antsImage_SetRegion, 4},
     {"_ANTsRCore_antsImage_SetByImage", (DL_FUNC) &_ANTsRCore_antsImage_SetByImage, 3},
     {"_ANTsRCore_antsImage_asantsImage", (DL_FUNC) &_ANTsRCore_antsImage_asantsImage, 6},
-    {"_ANTsRCore_antsImage_RelationalOperators", (DL_FUNC) &_ANTsRCore_antsImage_RelationalOperators, 4},
     {"_ANTsRCore_antsImageArithImageNumeric", (DL_FUNC) &_ANTsRCore_antsImageArithImageNumeric, 3},
     {"_ANTsRCore_antsImageArithNumericImage", (DL_FUNC) &_ANTsRCore_antsImageArithNumericImage, 3},
     {"_ANTsRCore_antsImageArithImageImage", (DL_FUNC) &_ANTsRCore_antsImageArithImageImage, 3},
@@ -1840,12 +1763,9 @@ static const R_CallMethodDef CallEntries[] = {
     {"_ANTsRCore_invariantImageSimilarity", (DL_FUNC) &_ANTsRCore_invariantImageSimilarity, 12},
     {"_ANTsRCore_itkConvolveImage", (DL_FUNC) &_ANTsRCore_itkConvolveImage, 2},
     {"_ANTsRCore_labelStatsR", (DL_FUNC) &_ANTsRCore_labelStatsR, 2},
-    {"_ANTsRCore_makeImageR", (DL_FUNC) &_ANTsRCore_makeImageR, 6},
     {"_ANTsRCore_mergeChannelsR", (DL_FUNC) &_ANTsRCore_mergeChannelsR, 1},
     {"_ANTsRCore_blobAnalysis", (DL_FUNC) &_ANTsRCore_blobAnalysis, 6},
     {"_ANTsRCore_patchAnalysis", (DL_FUNC) &_ANTsRCore_patchAnalysis, 12},
-    {"_ANTsRCore_rcpp_hello_world22", (DL_FUNC) &_ANTsRCore_rcpp_hello_world22, 0},
-    {"_ANTsRCore_rcpp_hello_world33", (DL_FUNC) &_ANTsRCore_rcpp_hello_world33, 0},
     {"_ANTsRCore_reflectionMatrixR", (DL_FUNC) &_ANTsRCore_reflectionMatrixR, 3},
     {"_ANTsRCore_reorientImageR", (DL_FUNC) &_ANTsRCore_reorientImageR, 6},
     {"_ANTsRCore_centerOfMass", (DL_FUNC) &_ANTsRCore_centerOfMass, 1},
