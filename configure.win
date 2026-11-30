@@ -240,6 +240,8 @@ fi
 # bounds when a time index is extracted). Fixed upstream after antstag.
 sed -i.bak -e 's/size\[3\]/size[Dimension]/g' Examples/antsApplyTransforms.cxx &&
   rm -f Examples/antsApplyTransforms.cxx.bak
+# Print the exception message when N3BiasFieldCorrection fails; see the script.
+"${rscript}" --vanilla ../../tools/patch_ants.R
 
 # Windows workaround for a warning in the ANTs CMake helpers.
 if [ -a "./CMake/ITKSetStandardCompilerFlags.cmake" ]; then

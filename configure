@@ -206,6 +206,8 @@ fi
 # bounds when a time index is extracted). Fixed upstream after antstag.
 sed -i.bak -e 's/size\[3\]/size[Dimension]/g' Examples/antsApplyTransforms.cxx &&
   rm -f Examples/antsApplyTransforms.cxx.bak
+# Print the exception message when N3BiasFieldCorrection fails; see the script.
+"${R_HOME}/bin/Rscript" --vanilla ../../tools/patch_ants.R
 
 cd ../
 if [[ ! -s antb ]] ; then
