@@ -34,7 +34,6 @@ test_that("comparing integer images to a numeric does not truncate it (#195)", {
 })
 
 test_that("iterators work on double images (#196)", {
-  skip_known_bug(196)
   img <- make_test_image(c(4, 4), 1, "double")
   it <- AntsImageIterator(img)
   expect_equal(antsImageIterator_Get(it), 1)
@@ -43,11 +42,11 @@ test_that("iterators work on double images (#196)", {
 })
 
 test_that("iterators keep working on 3D unsigned int/char images (#196)", {
-  skip_known_bug(196)
   for (pt in c("unsigned int", "unsigned char")) {
     img <- make_test_image(c(4, 4, 4), 1, pt)
     it <- antsImageIterator_Next(AntsImageIterator(img))
-    expect_equal(antsImageIterator_Get(it), 1, info = pt)
+    # an unsigned char value comes back as an R raw
+    expect_equal(as.numeric(antsImageIterator_Get(it)), 1, info = pt)
   }
 })
 
