@@ -1,4 +1,5 @@
 
+#include <cmath>
 #include <algorithm>
 #include <vector>
 #include <string>
@@ -1040,6 +1041,13 @@ SEXP antsImage_GetNeighborhoodMatrix( typename itk::Image< PixelType , Dimension
   std::vector<double> pixelList;
   pixelList.reserve(maxSize);
 
+  // The mask iterator and the image neighborhood iterator advance together,
+  // so a mask with a different region reads outside the image.
+  if ( image->GetLargestPossibleRegion() != mask->GetLargestPossibleRegion() )
+    {
+    Rcpp::stop( "mask must have the same size as the image" );
+    }
+
   itk::ImageRegionIteratorWithIndex<ImageType> it( mask, mask->GetLargestPossibleRegion() ) ;
   itk::NeighborhoodIterator<ImageType> nit( nSize, image, image->GetLargestPossibleRegion() ) ;
 
@@ -1325,6 +1333,17 @@ try
   std::string pixeltype = Rcpp::as< std::string >( antsimage.slot( "pixeltype" ) ) ;
   unsigned int dimension = Rcpp::as< int >( antsimage.slot( "dimension" ) ) ;
 
+  if ( Rcpp::as< bool >( antsimage.slot( "isVector" ) ) )
+    {
+    Rcpp::stop( "neighborhoods are not supported for multi-channel images" );
+    }
+  // The mask is converted to the image's pixeltype below (any pixeltype is
+  // accepted), but it must have the image's dimension and size.
+  if ( Rcpp::as< unsigned int >( maskimage.slot( "dimension" ) ) != dimension )
+    {
+    Rcpp::stop( "mask must have the same number of dimensions as the image" );
+    }
+
   Rcpp::NumericVector radius( r_radius ) ;
 
   if ( radius.size() != dimension )
@@ -1341,22 +1360,22 @@ try
       {
       typedef itk::Image<PixelType,4>::Pointer ImagePointerType;
       Rcpp::XPtr< ImagePointerType > itkImage( static_cast< SEXP >( antsimage.slot( "pointer" ) ) ) ;
-      Rcpp::XPtr< ImagePointerType > itkMask( static_cast< SEXP >( maskimage.slot( "pointer" ) ) ) ;
-      return antsImage_GetNeighborhoodMatrix<PixelType, 4>( *itkImage, *itkMask, r_radius, r_physical, r_boundary, r_spatial, r_gradient );
+      ImagePointerType itkMask = Rcpp::as< ImagePointerType >( r_maskimage ) ;
+      return antsImage_GetNeighborhoodMatrix<PixelType, 4>( *itkImage, itkMask, r_radius, r_physical, r_boundary, r_spatial, r_gradient );
       }
     else if( dimension == 3 )
       {
       typedef itk::Image<PixelType,3>::Pointer ImagePointerType;
       Rcpp::XPtr< ImagePointerType > itkImage( static_cast< SEXP >( antsimage.slot( "pointer" ) ) ) ;
-      Rcpp::XPtr< ImagePointerType > itkMask( static_cast< SEXP >( maskimage.slot( "pointer" ) ) ) ;
-      return antsImage_GetNeighborhoodMatrix<PixelType, 3>( *itkImage, *itkMask, r_radius, r_physical, r_boundary, r_spatial, r_gradient );
+      ImagePointerType itkMask = Rcpp::as< ImagePointerType >( r_maskimage ) ;
+      return antsImage_GetNeighborhoodMatrix<PixelType, 3>( *itkImage, itkMask, r_radius, r_physical, r_boundary, r_spatial, r_gradient );
       }
     else if( dimension == 2 )
       {
       typedef itk::Image<PixelType,2>::Pointer ImagePointerType;
       Rcpp::XPtr< ImagePointerType > itkImage( static_cast< SEXP >( antsimage.slot( "pointer" ) ) ) ;
-      Rcpp::XPtr< ImagePointerType > itkMask( static_cast< SEXP >( maskimage.slot( "pointer" ) ) ) ;
-      return antsImage_GetNeighborhoodMatrix<PixelType, 2>( *itkImage, *itkMask, r_radius, r_physical, r_boundary, r_spatial, r_gradient );
+      ImagePointerType itkMask = Rcpp::as< ImagePointerType >( r_maskimage ) ;
+      return antsImage_GetNeighborhoodMatrix<PixelType, 2>( *itkImage, itkMask, r_radius, r_physical, r_boundary, r_spatial, r_gradient );
       }
     else
       {
@@ -1371,22 +1390,22 @@ try
       {
       typedef itk::Image<PixelType,4>::Pointer ImagePointerType;
       Rcpp::XPtr< ImagePointerType > itkImage( static_cast< SEXP >( antsimage.slot( "pointer" ) ) ) ;
-      Rcpp::XPtr< ImagePointerType > itkMask( static_cast< SEXP >( maskimage.slot( "pointer" ) ) ) ;
-      return antsImage_GetNeighborhoodMatrix<PixelType, 4>( *itkImage, *itkMask, r_radius, r_physical, r_boundary, r_spatial, r_gradient );
+      ImagePointerType itkMask = Rcpp::as< ImagePointerType >( r_maskimage ) ;
+      return antsImage_GetNeighborhoodMatrix<PixelType, 4>( *itkImage, itkMask, r_radius, r_physical, r_boundary, r_spatial, r_gradient );
       }
     else if( dimension == 3 )
       {
       typedef itk::Image<PixelType,3>::Pointer ImagePointerType;
       Rcpp::XPtr< ImagePointerType > itkImage( static_cast< SEXP >( antsimage.slot( "pointer" ) ) ) ;
-      Rcpp::XPtr< ImagePointerType > itkMask( static_cast< SEXP >( maskimage.slot( "pointer" ) ) ) ;
-      return antsImage_GetNeighborhoodMatrix<PixelType, 3>( *itkImage, *itkMask, r_radius, r_physical, r_boundary, r_spatial, r_gradient );
+      ImagePointerType itkMask = Rcpp::as< ImagePointerType >( r_maskimage ) ;
+      return antsImage_GetNeighborhoodMatrix<PixelType, 3>( *itkImage, itkMask, r_radius, r_physical, r_boundary, r_spatial, r_gradient );
       }
     else if( dimension == 2 )
       {
       typedef itk::Image<PixelType,2>::Pointer ImagePointerType;
       Rcpp::XPtr< ImagePointerType > itkImage( static_cast< SEXP >( antsimage.slot( "pointer" ) ) ) ;
-      Rcpp::XPtr< ImagePointerType > itkMask( static_cast< SEXP >( maskimage.slot( "pointer" ) ) ) ;
-      return antsImage_GetNeighborhoodMatrix<PixelType, 2>( *itkImage, *itkMask, r_radius, r_physical, r_boundary, r_spatial, r_gradient );
+      ImagePointerType itkMask = Rcpp::as< ImagePointerType >( r_maskimage ) ;
+      return antsImage_GetNeighborhoodMatrix<PixelType, 2>( *itkImage, itkMask, r_radius, r_physical, r_boundary, r_spatial, r_gradient );
       }
     else
       {
@@ -1401,22 +1420,22 @@ try
       {
       typedef itk::Image<PixelType,4>::Pointer ImagePointerType;
       Rcpp::XPtr< ImagePointerType > itkImage( static_cast< SEXP >( antsimage.slot( "pointer" ) ) ) ;
-      Rcpp::XPtr< ImagePointerType > itkMask( static_cast< SEXP >( maskimage.slot( "pointer" ) ) ) ;
-      return antsImage_GetNeighborhoodMatrix<PixelType, 4>( *itkImage, *itkMask, r_radius, r_physical, r_boundary, r_spatial, r_gradient );
+      ImagePointerType itkMask = Rcpp::as< ImagePointerType >( r_maskimage ) ;
+      return antsImage_GetNeighborhoodMatrix<PixelType, 4>( *itkImage, itkMask, r_radius, r_physical, r_boundary, r_spatial, r_gradient );
       }
     else if( dimension == 3 )
       {
       typedef itk::Image<PixelType,3>::Pointer ImagePointerType;
       Rcpp::XPtr< ImagePointerType > itkImage( static_cast< SEXP >( antsimage.slot( "pointer" ) ) ) ;
-      Rcpp::XPtr< ImagePointerType > itkMask( static_cast< SEXP >( maskimage.slot( "pointer" ) ) ) ;
-      return antsImage_GetNeighborhoodMatrix<PixelType, 3>( *itkImage, *itkMask, r_radius, r_physical, r_boundary, r_spatial, r_gradient );
+      ImagePointerType itkMask = Rcpp::as< ImagePointerType >( r_maskimage ) ;
+      return antsImage_GetNeighborhoodMatrix<PixelType, 3>( *itkImage, itkMask, r_radius, r_physical, r_boundary, r_spatial, r_gradient );
       }
     else if( dimension == 2 )
       {
       typedef itk::Image<PixelType,2>::Pointer ImagePointerType;
       Rcpp::XPtr< ImagePointerType > itkImage( static_cast< SEXP >( antsimage.slot( "pointer" ) ) ) ;
-      Rcpp::XPtr< ImagePointerType > itkMask( static_cast< SEXP >( maskimage.slot( "pointer" ) ) ) ;
-      return antsImage_GetNeighborhoodMatrix<PixelType, 2>( *itkImage, *itkMask, r_radius, r_physical, r_boundary, r_spatial, r_gradient );
+      ImagePointerType itkMask = Rcpp::as< ImagePointerType >( r_maskimage ) ;
+      return antsImage_GetNeighborhoodMatrix<PixelType, 2>( *itkImage, itkMask, r_radius, r_physical, r_boundary, r_spatial, r_gradient );
       }
     else
       {
@@ -1431,22 +1450,22 @@ try
       {
       typedef itk::Image<PixelType,4>::Pointer ImagePointerType;
       Rcpp::XPtr< ImagePointerType > itkImage( static_cast< SEXP >( antsimage.slot( "pointer" ) ) ) ;
-      Rcpp::XPtr< ImagePointerType > itkMask( static_cast< SEXP >( maskimage.slot( "pointer" ) ) ) ;
-      return antsImage_GetNeighborhoodMatrix<PixelType, 4>( *itkImage, *itkMask, r_radius, r_physical, r_boundary, r_spatial, r_gradient );
+      ImagePointerType itkMask = Rcpp::as< ImagePointerType >( r_maskimage ) ;
+      return antsImage_GetNeighborhoodMatrix<PixelType, 4>( *itkImage, itkMask, r_radius, r_physical, r_boundary, r_spatial, r_gradient );
       }
     else if( dimension == 3 )
       {
       typedef itk::Image<PixelType,3>::Pointer ImagePointerType;
       Rcpp::XPtr< ImagePointerType > itkImage( static_cast< SEXP >( antsimage.slot( "pointer" ) ) ) ;
-      Rcpp::XPtr< ImagePointerType > itkMask( static_cast< SEXP >( maskimage.slot( "pointer" ) ) ) ;
-      return antsImage_GetNeighborhoodMatrix<PixelType, 3>( *itkImage, *itkMask, r_radius, r_physical, r_boundary, r_spatial, r_gradient );
+      ImagePointerType itkMask = Rcpp::as< ImagePointerType >( r_maskimage ) ;
+      return antsImage_GetNeighborhoodMatrix<PixelType, 3>( *itkImage, itkMask, r_radius, r_physical, r_boundary, r_spatial, r_gradient );
       }
     else if( dimension == 2 )
       {
       typedef itk::Image<PixelType,2>::Pointer ImagePointerType;
       Rcpp::XPtr< ImagePointerType > itkImage( static_cast< SEXP >( antsimage.slot( "pointer" ) ) ) ;
-      Rcpp::XPtr< ImagePointerType > itkMask( static_cast< SEXP >( maskimage.slot( "pointer" ) ) ) ;
-      return antsImage_GetNeighborhoodMatrix<PixelType, 2>( *itkImage, *itkMask, r_radius, r_physical, r_boundary, r_spatial, r_gradient );
+      ImagePointerType itkMask = Rcpp::as< ImagePointerType >( r_maskimage ) ;
+      return antsImage_GetNeighborhoodMatrix<PixelType, 2>( *itkImage, itkMask, r_radius, r_physical, r_boundary, r_spatial, r_gradient );
       }
     else
       {
@@ -1463,8 +1482,7 @@ try
 }
 catch( const std::exception& exc )
 {
-  Rcpp::Rcout<< exc.what() << std::endl ;
-  return Rcpp::wrap( 1 ) ;
+  Rcpp::stop( exc.what() );
 }
 
 
@@ -1597,10 +1615,26 @@ try
     Rcpp::stop("Index must have same dimension as image");
     }
 
+  if ( Rcpp::as< bool >( antsimage.slot( "isVector" ) ) )
+    {
+    Rcpp::stop( "neighborhoods are not supported for multi-channel images" );
+    }
+
+  // Every kernel element is used as an offset into a neighborhood of
+  // prod(2 * radius + 1) pixels, so the kernel must have exactly that many
+  // elements; an even kernel size gives a fractional radius.
   unsigned long maxSize = 1;
   for ( unsigned int i=0; i<dimension; i++ )
     {
+    if ( ( radius[i] < 0 ) || ( radius[i] != std::floor( radius[i] ) ) )
+      {
+      Rcpp::stop( "kernel must have an odd size in every dimension" );
+      }
     maxSize *= ( 1 + 2*radius[i] );
+    }
+  if ( static_cast< unsigned long >( kernel.size() ) != maxSize )
+    {
+    Rcpp::stop( "kernel must have prod(2 * radius + 1) elements" );
     }
 
   if ( pixeltype == "double")
@@ -1737,6 +1771,30 @@ return Rcpp::wrap(NA_REAL); //not reached
 
 
 /*
+ * Checks that every (1-based) index is inside the image. The indices form a
+ * Cartesian product, so checking each dimension separately covers every voxel
+ * that will be read or written. As in R (x[NULL, 1]), an empty index vector
+ * selects no voxels; ANTsR expands missing indices itself before calling.
+ */
+template< class ImageType >
+bool antsr_check_indices( const ImageType * image,
+                          const std::vector< std::vector< double > > & indices )
+{
+  for( unsigned int i = 0; i < ImageType::ImageDimension; ++i )
+    {
+    const double size = image->GetLargestPossibleRegion().GetSize(i);
+    for( size_t j = 0; j < indices[i].size(); ++j )
+      {
+      if( !( indices[i][j] >= 1 ) || !( indices[i][j] < size + 1 ) )
+        {
+        return false;
+        }
+      }
+    }
+  return true;
+}
+
+/*
  * antsImage_GetPixels
  * r_antsimage - pointer to antsImage
  * r_indices - list of indices to examine. one list item for each dimension
@@ -1746,7 +1804,6 @@ SEXP antsImage_GetPixels( SEXP r_antsimage, SEXP r_indices )
 {
   typedef typename ImageType::Pointer ImagePointerType;
   ImagePointerType image = Rcpp::as<ImagePointerType>(r_antsimage);
-  unsigned int nComponents = image->GetNumberOfComponentsPerPixel();
 
   typedef typename ImageType::PixelType             PixelType;
   typedef itk::DefaultConvertPixelTraits<PixelType> PixelConvertType;
@@ -1755,6 +1812,7 @@ SEXP antsImage_GetPixels( SEXP r_antsimage, SEXP r_indices )
 
   if( image.IsNotNull() )
     {
+    unsigned int nComponents = image->GetNumberOfComponentsPerPixel();
     Rcpp::List list_indices( r_indices );
     std::vector< std::vector< double > > indices;
 
@@ -1768,19 +1826,14 @@ SEXP antsImage_GetPixels( SEXP r_antsimage, SEXP r_indices )
 	    indices.push_back( Rcpp::as< std::vector< double > >( list_indices[i] ) ) ;
 	    }
 
+    if( !antsr_check_indices( image.GetPointer(), indices ) )
+      {
+      Rcpp::stop("index not inside the image");
+      }
+
     unsigned int nValues = 1;
     for( unsigned int i = 0 ; i < Dimension ; ++i )
 	    {
-	    // if no coordinates are provided for a dimension, assume entire extent of the dimension
-	    if( indices[i].size() == 0 )
-	      {
-	      indices[i].reserve( image->GetLargestPossibleRegion().GetSize(i) );
-
-        for( unsigned int j = 0; j < image->GetLargestPossibleRegion().GetSize(i); ++j )
-		      {
-		      indices[i][j] = j;
-		      }
-	      }
 	    nValues *= indices[i].size();
 	    }
 
@@ -2059,17 +2112,17 @@ int antsImage_SetPixels( typename itk::Image< PixelType , Dimension >::Pointer i
 	    coordinates.push_back( Rcpp::as< std::vector< double > >( list_coordinates[i] ) );
 	    }
 
+    // Check every index before writing anything, so an out-of-bounds index
+    // neither writes outside the buffer nor leaves a partial assignment.
+    if( !antsr_check_indices( image.GetPointer(), coordinates ) )
+      {
+      errorMessage = "Index is outside of image space";
+      return 3;
+      }
+
     unsigned int value_size = 1 ;
     for( unsigned int i = 0 ; i < Dimension ; ++i )
 	    {
-	    if( coordinates[i].size() == 0 )
-	      {
-	      coordinates[i].reserve( image->GetLargestPossibleRegion().GetSize(i) ) ;
-	      for( unsigned int j = 0 ; j < image->GetLargestPossibleRegion().GetSize(i) ; ++j )
-		      {
-		      coordinates[i].push_back( j ) ;
-		      }
-	       }
 	     value_size *= coordinates[i].size() ;
 	    }
     Rcpp::NumericVector value( r_value ) ;
@@ -2089,16 +2142,7 @@ int antsImage_SetPixels( typename itk::Image< PixelType , Dimension >::Pointer i
 		      {
 		      index[j] = coordinates[ j ][ ind[j] ]-1 ;
 		      }
-        //Rcpp::Rcout << index << std::endl;
-        if ( image->GetLargestPossibleRegion().IsInside(index) )
-          {
-          image->SetPixel( index , value[0] );
-          }
-        else
-          {
-          errorMessage = "Index is outside of image space";
-          return 3;
-          }
+        image->SetPixel( index , value[0] );
 	      ++ind[0];
 
 	      for( unsigned int j = 0 ; j < Dimension-1 ; ++j )
@@ -2167,6 +2211,12 @@ try
   std::string pixeltype = Rcpp::as< std::string >( antsimage.slot( "pixeltype" ) ) ;
   unsigned int dimension = Rcpp::as< int >( antsimage.slot( "dimension" ) ) ;
   std::string errorMessage = "Unable to set pixel values: ";
+
+  // The pointer is cast to a scalar itk::Image below.
+  if ( Rcpp::as< bool >( antsimage.slot( "isVector" ) ) )
+    {
+    Rcpp::stop( "setting pixels by index is not supported for multi-channel images" );
+    }
 
   if( pixeltype == "double" )
     {
@@ -2346,8 +2396,7 @@ try
 }
 catch( const std::exception& exc )
   {
-    Rcpp::Rcout<< exc.what() << std::endl ;
-    return Rcpp::wrap( 1 ) ;
+    Rcpp::stop( exc.what() );
   }
 
 
@@ -2438,6 +2487,10 @@ SEXP antsImage_SetSpacing( SEXP r_antsimage, SEXP r_spacing )
   typename ImageType::SpacingType itkSpacing;
 
   Rcpp::NumericVector rcpp_spacing(r_spacing);
+  if ( rcpp_spacing.size() != nDim )
+    {
+    Rcpp::stop( "spacing must have one value per image dimension" );
+    }
   for (unsigned int i=0; i<nDim; i++)
   {
     itkSpacing[i] = rcpp_spacing[i];
@@ -2597,6 +2650,10 @@ SEXP antsImage_SetOrigin( SEXP r_antsimage, SEXP r_origin )
   typename ImageType::PointType itkOrigin;
 
   Rcpp::NumericVector rcpp_origin(r_origin);
+  if ( rcpp_origin.size() != nDim )
+    {
+    Rcpp::stop( "origin must have one value per image dimension" );
+    }
   for (unsigned int i=0; i<nDim; i++)
     {
     itkOrigin[i] = rcpp_origin[i];
@@ -3378,22 +3435,19 @@ bool antsImage_SetByImage( typename itk::Image< PixelType , Dimension >::Pointer
   //typedef itk::Image< PixelType , Dimension > ImageType;
   typedef itk::Image< unsigned char, Dimension > MaskType;
 
+  if( image.IsNull() || mask.IsNull() )
+    {
+    Rcpp::stop( "Invalid antsImage passed" );
+    }
+
+  // The mask indices are used to write into the image, so a mask with a
+  // different region would write outside the image buffer.
+  if ( image->GetLargestPossibleRegion() != mask->GetLargestPossibleRegion() )
+    {
+    Rcpp::stop( "mask must have the same size as the image" );
+    }
+
   itk::ImageRegionIteratorWithIndex< MaskType > maskIter( mask, mask->GetLargestPossibleRegion() );
-
-  /*
-  if( !image.IsNotNull() || !mask.IsNotNull() )
-    {
-    Rcpp::Rcout << "Invalid antsImage passed"
-    return 1;
-    }
-
-  for (unsigned int i=0; i<Dimension; i++) {
-    if ( image->GetLargestPossibleRegion.GetSize(i) != mask->GetLargestPossibleRegion.GetSize(i) )
-    {
-      Rcpp::Rcout << "Image and mask must be of the same size"
-    }
-  }
-  */
 
   Rcpp::NumericVector value( r_value );
 
@@ -3403,8 +3457,7 @@ bool antsImage_SetByImage( typename itk::Image< PixelType , Dimension >::Pointer
 
     if ( !(maskIter.Value()==1) && !(maskIter.Value()==0) && (maskIter.Value()==maskIter.Value()) )
       {
-      Rcpp::Rcout << "Invalid mask value, all voxels must be 0/1/NaN" << std::endl;
-      return 1;
+      Rcpp::stop( "Invalid mask value, all voxels must be 0/1/NaN" );
       }
 
     if ( maskIter.Value() == 1 )
@@ -3415,8 +3468,7 @@ bool antsImage_SetByImage( typename itk::Image< PixelType , Dimension >::Pointer
 
   if ( (value.size() != 1 ) && (value.size() != maskCount) )
     {
-    Rcpp::Rcout << "Length of 'value' vector must be either 1 or num-of-TRUEs-in-mask" << std::endl;
-    return 1;
+    Rcpp::stop( "Length of 'value' vector must be either 1 or num-of-TRUEs-in-mask" );
     }
 
   maskCount = 0;
@@ -3466,11 +3518,19 @@ try
   std::string maskpixeltype = Rcpp::as<std::string>( antsmask.slot("pixeltype"));
   unsigned int maskdimension = Rcpp::as< int >( antsmask.slot( "dimension" ) );
 
+  // The pointers below are cast to itk::Image< unsigned char / PixelType, dimension >,
+  // so anything else would be reinterpreted as the wrong image type.
   if ( maskpixeltype != "unsigned char" ) {
-    Rcpp::Rcout << "mask image must have pixeltype of 'unsigned char'" << std::endl;
+    Rcpp::stop( "mask image must have pixeltype of 'unsigned char'" );
   }
   if ( maskdimension != dimension ) {
-    Rcpp::Rcout << "mask must have same number of dimensions as image" << std::endl;
+    Rcpp::stop( "mask must have same number of dimensions as image" );
+  }
+  if ( Rcpp::as< bool >( antsmask.slot( "isVector" ) ) ) {
+    Rcpp::stop( "mask must be a single-channel image" );
+  }
+  if ( Rcpp::as< bool >( antsimage.slot( "isVector" ) ) ) {
+    Rcpp::stop( "assigning through a mask is not supported for multi-channel images" );
   }
 
   if( pixeltype == "double" )
@@ -3653,8 +3713,8 @@ try
 }
 catch( const std::exception& exc )
   {
-    Rcpp::Rcout<< exc.what() << std::endl ;
-    return Rcpp::wrap( 1 ) ;
+    // Returning a value here would make `x[mask] <- value` silently replace x.
+    Rcpp::stop( exc.what() );
   }
 
 
