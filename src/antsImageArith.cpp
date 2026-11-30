@@ -342,6 +342,74 @@ namespace itk
   }
 
 
+/*
+  Integer division, as R does it: `/`, `%%` and `%/%` on an integer
+  ("unsigned int" / "unsigned char") image are computed in float, like R
+  promoting integers to double. Computing them in the integer type truncates
+  (5 / 2 == 2) and, for a zero divisor, raises SIGFPE and kills R.
+*/
+inline bool antsr_is_division_operator( const std::string & op )
+{
+  return ( op == "/" ) || ( op == "%%" ) || ( op == "%/%" );
+}
+
+inline bool antsr_is_integer_pixeltype( const std::string & pixeltype )
+{
+  return ( pixeltype == "unsigned int" ) || ( pixeltype == "unsigned char" );
+}
+
+template< class InputImageType, class OutputImageType >
+SEXP antsr_cast_image( SEXP r_antsimage )
+{
+  typename OutputImageType::Pointer output =
+    Rcpp::castSEXP< InputImageType, OutputImageType >( r_antsimage );
+  return Rcpp::wrap( output );
+}
+
+template< class PixelType, unsigned int Dimension >
+SEXP antsr_cast_to_float( SEXP r_antsimage, bool isVector )
+{
+  if ( isVector )
+    {
+    return antsr_cast_image< itk::VectorImage< PixelType, Dimension >,
+                             itk::VectorImage< float, Dimension > >( r_antsimage );
+    }
+  return antsr_cast_image< itk::Image< PixelType, Dimension >,
+                           itk::Image< float, Dimension > >( r_antsimage );
+}
+
+template< class PixelType >
+SEXP antsr_cast_to_float( SEXP r_antsimage, unsigned int dimension, bool isVector )
+{
+  if ( dimension == 2 ) return antsr_cast_to_float< PixelType, 2 >( r_antsimage, isVector );
+  if ( dimension == 3 ) return antsr_cast_to_float< PixelType, 3 >( r_antsimage, isVector );
+  if ( dimension == 4 ) return antsr_cast_to_float< PixelType, 4 >( r_antsimage, isVector );
+  Rcpp::stop( "Unsupported Dimension" );
+}
+
+// Returns r_antsimage as a float image when r_operator is a division operator
+// and the image is integer-typed; otherwise returns r_antsimage unchanged.
+inline SEXP antsr_promote_for_division( SEXP r_antsimage, SEXP r_operator )
+{
+  if ( !antsr_is_division_operator( Rcpp::as< std::string >( r_operator ) ) )
+    {
+    return r_antsimage;
+    }
+  Rcpp::S4 antsimage( r_antsimage );
+  std::string pixeltype = Rcpp::as< std::string >( antsimage.slot( "pixeltype" ) );
+  if ( !antsr_is_integer_pixeltype( pixeltype ) )
+    {
+    return r_antsimage;
+    }
+  unsigned int dimension = Rcpp::as< int >( antsimage.slot( "dimension" ) );
+  bool isVector = Rcpp::as< bool >( antsimage.slot( "isVector" ) );
+  if ( pixeltype == "unsigned int" )
+    {
+    return antsr_cast_to_float< unsigned int >( r_antsimage, dimension, isVector );
+    }
+  return antsr_cast_to_float< unsigned char >( r_antsimage, dimension, isVector );
+}
+
 
 template< class ImageType >
 SEXP antsImageArithImageNumeric( SEXP r_antsimage, SEXP r_numeric, SEXP r_operator )
@@ -495,6 +563,12 @@ try
     {
       Rcpp::Rcout << "Unspecified Arguments" << std::endl;
       return Rcpp::wrap( NA_REAL );
+    }
+
+  Rcpp::RObject promoted( antsr_promote_for_division( r_antsimage, r_operator ) );
+  if ( promoted != r_antsimage )
+    {
+    return antsImageArithImageNumeric( promoted, r_numeric, r_operator );
     }
 
   Rcpp::S4 antsimage( r_antsimage ) ;
@@ -813,6 +887,12 @@ try
       return Rcpp::wrap( NA_REAL );
     }
 
+  Rcpp::RObject promoted( antsr_promote_for_division( r_antsimage, r_operator ) );
+  if ( promoted != r_antsimage )
+    {
+    return antsImageArithNumericImage( r_numeric, promoted, r_operator );
+    }
+
   Rcpp::S4 antsimage( r_antsimage ) ;
   std::string pixeltype = Rcpp::as< std::string >( antsimage.slot( "pixeltype" ) );
   unsigned int dimension = Rcpp::as< int >( antsimage.slot( "dimension" ) );
@@ -1107,6 +1187,13 @@ try
     {
       Rcpp::Rcout << "Unspecified Arguments" << std::endl;
       return Rcpp::wrap( NA_REAL );
+    }
+
+  Rcpp::RObject promoted1( antsr_promote_for_division( r_antsimage1, r_operator ) );
+  Rcpp::RObject promoted2( antsr_promote_for_division( r_antsimage2, r_operator ) );
+  if ( ( promoted1 != r_antsimage1 ) || ( promoted2 != r_antsimage2 ) )
+    {
+    return antsImageArithImageImage( promoted1, promoted2, r_operator );
     }
 
 
