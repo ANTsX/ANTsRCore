@@ -109,18 +109,12 @@ test_that("SetPixels does not write outside the image (#190)", {
   expect_identical(img_values(img), 0)
 })
 
-test_that("SetPixels with an empty index is an error (#190)", {
-  # x[NULL, 1] <- v; the empty index used to be filled 0-based and then
-  # written at -1. ANTsR fills in a missing index (x[, 1] <- v) itself.
+test_that("SetPixels with an empty index writes nothing (#190)", {
+  # As in R (x[NULL, 1] <- v), an empty index selects no voxels. It used to
+  # be filled 0-based and then shifted to -1.
   img <- make_test_image(c(3, 4), 0)
-  expect_error(
-    antsImage_SetPixels(img, list(integer(0), 2), 1),
-    "index for dimension 1 is empty"
-  )
-  expect_error(
-    antsImage_SetPixels(img, list(2, integer(0)), 1),
-    "index for dimension 2 is empty"
-  )
+  res <- antsImage_SetPixels(img, list(integer(0), 2), 1)
+  expect_identical(res$flag, 0L)
   expect_identical(img_values(img), 0)
 })
 
@@ -134,12 +128,12 @@ test_that("SetPixels writes a row and a column (#190)", {
   expect_equal(arr[, 1], c(9, 9, 9))
 })
 
-test_that("GetPixels with an empty index is an error (#190)", {
+test_that("GetPixels with an empty index returns nothing (#190)", {
   img <- seq_image(c(3, 4))
   expected <- array(1:12, c(3, 4))
-  # x[NULL, 1]; used to write into a reserve()d, zero-length vector
-  expect_error(antsImage_GetPixels(img, list(integer(0), 2)), "index for dimension 1 is empty")
-  expect_error(antsImage_GetPixels(img, list(3, integer(0))), "index for dimension 2 is empty")
+  # used to write into a reserve()d, zero-length vector
+  expect_length(antsImage_GetPixels(img, list(integer(0), 2)), 0)
+  expect_length(antsImage_GetPixels(img, list(3, integer(0))), 0)
   expect_equal(as.vector(antsImage_GetPixels(img, list(1:3, 2))), expected[, 2])
   expect_equal(as.vector(antsImage_GetPixels(img, list(3, 1:4))), expected[3, ])
   expect_error(antsImage_GetPixels(img, list(4, 1)), "not inside")
