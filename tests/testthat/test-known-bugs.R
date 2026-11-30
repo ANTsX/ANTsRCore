@@ -1,5 +1,6 @@
 # Regression tests for bugs that return wrong answers without an error.
-# Bugs that crash R (#183, #185-#192) are deliberately not exercised here.
+# Bugs that crash R (#183, #185-#187, #189-#192) are deliberately not
+# exercised here.
 
 test_that("arithmetic on integer images is not truncated (#193)", {
   skip_known_bug(193)
