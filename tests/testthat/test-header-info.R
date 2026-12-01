@@ -17,3 +17,11 @@ test_that("AntsImageHeaderInfo still reads a valid image", {
   expect_equal(info$nComponents, 1)
   unlink(f)
 })
+
+test_that("AntsImageHeaderInfo errors on a corrupt header ITK recognizes", {
+  # NrrdImageIO accepts the file but ReadImageInformation() throws
+  f <- tempfile(fileext = ".nrrd")
+  writeLines(c("NRRD0004", "type: garbage", "dimension: zz", "sizes: x y"), f)
+  expect_error(AntsImageHeaderInfo(f), "cannot read image header: .*Error reading")
+  unlink(f)
+})
