@@ -164,13 +164,15 @@ jobs:
         if: runner.os == 'Linux' && (github.event_name == 'pull_request' || inputs.antsr_tests)
         shell: Rscript {0}
         run: |
+          # R CMD check installs into check/ANTsRCore.Rcheck/ANTsRCore; the
+          # unpacked source under 00_pkg_src/ also has a DESCRIPTION, so take
+          # the library path directly and require installed-package metadata.
           # Fail rather than fall back to some other installed ANTsRCore.
-          hits <- list.files("check", pattern = "^ANTsRCore$",
-            recursive = TRUE, include.dirs = TRUE, full.names = TRUE)
-          hits <- hits[file.exists(file.path(hits, "DESCRIPTION"))]
-          if (!length(hits)) stop("no ANTsRCore installed under check/ by R CMD check")
-          built <- normalizePath(hits[1])
-          lib <- dirname(built)
+          lib <- file.path("check", "ANTsRCore.Rcheck")
+          if (!file.exists(file.path(lib, "ANTsRCore", "Meta", "package.rds")))
+            stop("no installed ANTsRCore in ", lib, " from R CMD check")
+          lib <- normalizePath(lib)
+          built <- normalizePath(file.path(lib, "ANTsRCore"))
           .libPaths(c(lib, .libPaths()))
           stopifnot(identical(normalizePath(find.package("ANTsRCore")), built))
           cat("ANTsRCore", format(packageVersion("ANTsRCore")), "from", built, "\n")
