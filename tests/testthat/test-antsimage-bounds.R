@@ -77,6 +77,18 @@ test_that("GetNeighborhoodMatrix accepts a mask of any pixeltype (#189)", {
   }
 })
 
+test_that("GetNeighborhoodMatrix keeps fractional mask values for every image pixeltype (#189)", {
+  # The mask used to be cast to the image's pixeltype, so a 0.5 mask selected
+  # every voxel of a float image and none of an integer image.
+  mask <- make_test_image(c(2, 2), 0.5, "float")
+  for (pt in c("float", "double", "unsigned int", "unsigned char")) {
+    img <- make_test_image(c(2, 2), 3, pt)
+    m <- antsImage_GetNeighborhoodMatrix(img, mask, c(0, 0), 0, 0, 0, 0)
+    expect_identical(ncol(m), 4L, info = pt)
+    expect_equal(as.vector(m), rep(3, 4), info = pt)
+  }
+})
+
 test_that("GetNeighborhood rejects even or mis-sized kernels (#189)", {
   img <- make_test_image(c(20, 20), 1)
   expect_error(
@@ -107,6 +119,14 @@ test_that("SetPixels does not write outside the image (#190)", {
   res <- antsImage_SetPixels(img, list(c(0), 1), 5)
   expect_identical(res$flag, 3L)
   expect_identical(img_values(img), 0)
+
+  # fractional, NA and infinite indices are rejected before writing, and a
+  # fraction below 1 is not truncated onto the first voxel
+  for (bad in list(0.5, NA_real_, Inf, -Inf, 11.2, 1e300)) {
+    res <- antsImage_SetPixels(img, list(c(1, bad), 1), 5)
+    expect_identical(res$flag, 3L)
+    expect_identical(img_values(img), 0)
+  }
 })
 
 test_that("SetPixels with an empty index writes nothing (#190)", {
@@ -138,6 +158,10 @@ test_that("GetPixels with an empty index returns nothing (#190)", {
   expect_equal(as.vector(antsImage_GetPixels(img, list(3, 1:4))), expected[3, ])
   expect_error(antsImage_GetPixels(img, list(4, 1)), "not inside")
   expect_error(antsImage_GetPixels(img, list(0, 1)), "not inside")
+  expect_error(antsImage_GetPixels(img, list(0.5, 1)), "not inside")
+  expect_error(antsImage_GetPixels(img, list(NA_real_, 1)), "not inside")
+  # R-style truncation of fractional indices inside the image still works
+  expect_equal(as.vector(antsImage_GetPixels(img, list(2.7, 1))), expected[2, 1])
 })
 
 # --- antsSetSpacing / antsSetOrigin (#190) -----------------------------------
