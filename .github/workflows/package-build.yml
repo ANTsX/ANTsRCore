@@ -45,8 +45,9 @@ jobs:
           r-version: ${{ matrix.config.r }}
           http-user-agent: ${{ matrix.config.http-user-agent }}
           use-public-rspm: true
+          extra-repositories: https://antsx.r-universe.dev
 
-      # ITKR comes from the ANTsX r-universe (see extra-repositories below).
+      # ITKR comes from the ANTsX r-universe (extra-repositories in setup-r).
       # On Windows, building it from the GitHub source named in Remotes takes
       # hours, so drop Remotes there and let pak take the r-universe binary.
       # Linux and macOS keep building ITKR from Remotes.
@@ -60,7 +61,6 @@ jobs:
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
           extra-packages: any::rcmdcheck
-          extra-repositories: https://antsx.r-universe.dev
           needs: check
 
       - uses: r-lib/actions/check-r-package@v2
