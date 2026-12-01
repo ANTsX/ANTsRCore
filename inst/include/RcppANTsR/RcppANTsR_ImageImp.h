@@ -309,7 +309,8 @@ itk::Image<double,2>::Pointer as( SEXP itkImageR )
 
   if (!itkImageObject.is( "antsImage") ||
       (Rcpp::as<int>(itkImageObject.slot("dimension")) != Dim) ||
-      (Rcpp::as<int>(itkImageObject.slot("components")) != 1) )
+      (Rcpp::as<int>(itkImageObject.slot("components")) != 1) ||
+      Rcpp::as<bool>(itkImageObject.slot("isVector")) )
     {
     Rcpp::stop( "Invalid S4 object type in itk::Image<double,2>::Pointer Rcpp::as()");
     }
@@ -347,7 +348,8 @@ itk::Image<double,3>::Pointer as( SEXP itkImageR )
 
   if (!itkImageObject.is( "antsImage") ||
       (Rcpp::as<int>(itkImageObject.slot("dimension")) != Dim) ||
-      (Rcpp::as<int>(itkImageObject.slot("components")) != 1) )
+      (Rcpp::as<int>(itkImageObject.slot("components")) != 1) ||
+      Rcpp::as<bool>(itkImageObject.slot("isVector")) )
     {
     //print_antsimage_S4( itkImageR );
     Rcpp::stop( "Invalid S4 object type in itk::Image<double,3>::Pointer Rcpp::as()");
@@ -384,7 +386,8 @@ itk::Image<double,4>::Pointer as( SEXP itkImageR )
 
   if (!itkImageObject.is( "antsImage") ||
       (Rcpp::as<int>(itkImageObject.slot("dimension")) != Dim) ||
-      (Rcpp::as<int>(itkImageObject.slot("components")) != 1) )
+      (Rcpp::as<int>(itkImageObject.slot("components")) != 1) ||
+      Rcpp::as<bool>(itkImageObject.slot("isVector")) )
     {
     Rcpp::stop( "Invalid S4 object type in itk::Image<double,4>::Pointer Rcpp::as()");
     }
@@ -421,7 +424,8 @@ itk::Image<float,2>::Pointer as( SEXP itkImageR )
 
   if (!itkImageObject.is( "antsImage") ||
       (Rcpp::as<int>(itkImageObject.slot("dimension")) != Dim) ||
-      (Rcpp::as<int>(itkImageObject.slot("components")) != 1) )
+      (Rcpp::as<int>(itkImageObject.slot("components")) != 1) ||
+      Rcpp::as<bool>(itkImageObject.slot("isVector")) )
     {
     Rcpp::stop( "Invalid S4 object type in itk::Image<float,2>::Pointer Rcpp::as()");
     }
@@ -457,7 +461,8 @@ itk::Image<float,3>::Pointer as( SEXP itkImageR )
 
   if (!itkImageObject.is( "antsImage") ||
       (Rcpp::as<int>(itkImageObject.slot("dimension")) != Dim) ||
-      (Rcpp::as<int>(itkImageObject.slot("components")) != 1) )
+      (Rcpp::as<int>(itkImageObject.slot("components")) != 1) ||
+      Rcpp::as<bool>(itkImageObject.slot("isVector")) )
     {
     Rcpp::stop( "Invalid S4 object type in itk::Image<float,3>::Pointer Rcpp::as()");
     }
@@ -493,7 +498,8 @@ itk::Image<float,4>::Pointer as( SEXP itkImageR )
 
   if (!itkImageObject.is( "antsImage") ||
       (Rcpp::as<int>(itkImageObject.slot("dimension")) != Dim) ||
-      (Rcpp::as<int>(itkImageObject.slot("components")) != 1) )
+      (Rcpp::as<int>(itkImageObject.slot("components")) != 1) ||
+      Rcpp::as<bool>(itkImageObject.slot("isVector")) )
     {
     Rcpp::stop( "Invalid S4 object type in itk::Image<float,4>::Pointer Rcpp::as()");
     }
@@ -529,7 +535,8 @@ itk::Image<unsigned int,2>::Pointer as( SEXP itkImageR )
 
   if (!itkImageObject.is( "antsImage") ||
       (Rcpp::as<int>(itkImageObject.slot("dimension")) != Dim) ||
-      (Rcpp::as<int>(itkImageObject.slot("components")) != 1) )
+      (Rcpp::as<int>(itkImageObject.slot("components")) != 1) ||
+      Rcpp::as<bool>(itkImageObject.slot("isVector")) )
     {
     Rcpp::stop( "Invalid S4 object type in  in itk::Image<unsigned int,2>::Pointer Rcpp::as()");
     }
@@ -565,7 +572,8 @@ itk::Image<unsigned int,3>::Pointer as( SEXP itkImageR )
 
   if (!itkImageObject.is( "antsImage") ||
       (Rcpp::as<int>(itkImageObject.slot("dimension")) != Dim) ||
-      (Rcpp::as<int>(itkImageObject.slot("components")) != 1) )
+      (Rcpp::as<int>(itkImageObject.slot("components")) != 1) ||
+      Rcpp::as<bool>(itkImageObject.slot("isVector")) )
     {
     Rcpp::stop( "Invalid S4 object type in itk::Image<unsigned int,3>::Pointer Rcpp::as()");
     }
@@ -601,7 +609,8 @@ itk::Image<unsigned int,4>::Pointer as( SEXP itkImageR )
 
   if (!itkImageObject.is( "antsImage") ||
       (Rcpp::as<int>(itkImageObject.slot("dimension")) != Dim) ||
-      (Rcpp::as<int>(itkImageObject.slot("components")) != 1) )
+      (Rcpp::as<int>(itkImageObject.slot("components")) != 1) ||
+      Rcpp::as<bool>(itkImageObject.slot("isVector")) )
     {
     Rcpp::stop( "Invalid S4 object type in itk::Image<unsigned int,4>::Pointer Rcpp::as()");
     }
@@ -637,7 +646,8 @@ itk::Image<unsigned char,2>::Pointer as( SEXP itkImageR )
 
   if (!itkImageObject.is( "antsImage") ||
       (Rcpp::as<int>(itkImageObject.slot("dimension")) != Dim) ||
-      (Rcpp::as<int>(itkImageObject.slot("components")) != 1) )
+      (Rcpp::as<int>(itkImageObject.slot("components")) != 1) ||
+      Rcpp::as<bool>(itkImageObject.slot("isVector")) )
     {
     Rcpp::stop( "Invalid S4 object type in itk::Image<unsigned char,2>::Pointer Rcpp::as()");
     }
@@ -673,7 +683,8 @@ itk::Image<unsigned char,3>::Pointer as( SEXP itkImageR )
 
   if (!itkImageObject.is( "antsImage") ||
       (Rcpp::as<int>(itkImageObject.slot("dimension")) != Dim) ||
-      (Rcpp::as<int>(itkImageObject.slot("components")) != 1) )
+      (Rcpp::as<int>(itkImageObject.slot("components")) != 1) ||
+      Rcpp::as<bool>(itkImageObject.slot("isVector")) )
     {
     Rcpp::stop( "Invalid S4 object type in itk::Image<unsigned char,3>::Pointer Rcpp::as()");
     }
@@ -710,7 +721,8 @@ itk::Image<unsigned char,4>::Pointer as( SEXP itkImageR )
 
   if (!itkImageObject.is( "antsImage") ||
       (Rcpp::as<int>(itkImageObject.slot("dimension")) != Dim) ||
-      (Rcpp::as<int>(itkImageObject.slot("components")) != 1) )
+      (Rcpp::as<int>(itkImageObject.slot("components")) != 1) ||
+      Rcpp::as<bool>(itkImageObject.slot("isVector")) )
     {
     Rcpp::stop( "Invalid S4 object type in itk::Image<unsigned char,4>::Pointer Rcpp::as()");
     }

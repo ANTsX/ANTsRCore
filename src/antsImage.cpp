@@ -1010,6 +1010,47 @@ return Rcpp::wrap(NA_REAL); //not reached
 }
 
 /*
+ * Checks that every (1-based) index is inside the image's buffered region.
+ * Each index is converted exactly as the GetPixels/SetPixels loops convert it
+ * (index - 1, truncated to the ITK index type) and compared against the
+ * region's start and size, so a region with a nonzero start index is handled.
+ * The indices form a Cartesian product, so checking each dimension separately
+ * covers every voxel that will be read or written. As in R (x[NULL, 1]), an
+ * empty index vector selects no voxels; ANTsR expands missing indices itself
+ * before calling.
+ */
+template< class ImageType >
+bool antsr_check_indices( const ImageType * image,
+                          const std::vector< std::vector< double > > & indices )
+{
+  typedef typename ImageType::IndexValueType IndexValueType;
+  const typename ImageType::RegionType & region = image->GetBufferedRegion();
+  for( unsigned int i = 0; i < ImageType::ImageDimension; ++i )
+    {
+    const IndexValueType start = region.GetIndex(i);
+    const IndexValueType end = start + static_cast< IndexValueType >( region.GetSize(i) );
+    for( size_t j = 0; j < indices[i].size(); ++j )
+      {
+      const double zeroBased = indices[i][j] - 1;
+      // Reject NA/NaN, Inf and anything too large to convert safely before
+      // the conversion itself, which would otherwise be undefined.
+      if( !std::isfinite( zeroBased ) || std::fabs( zeroBased ) > 1.e15 )
+        {
+        return false;
+        }
+      // Compare before truncating too, so e.g. 0.5 is not truncated onto the
+      // first voxel.
+      const IndexValueType idx = static_cast< IndexValueType >( zeroBased );
+      if( zeroBased < start || idx < start || idx >= end )
+        {
+        return false;
+        }
+      }
+    }
+  return true;
+}
+
+/*
  * Checks a neighborhood radius before it is converted to an ITK size: every
  * element must be a finite, non-negative whole number, and the neighborhood
  * of prod(2 * radius + 1) pixels must fit in an R matrix's rows. Returns that
@@ -1366,6 +1407,10 @@ try
   // The mask is converted to double below, whatever the image's pixeltype,
   // so fractional mask values select the same voxels for every image type;
   // it must have the image's dimension and size.
+  if ( Rcpp::as< bool >( maskimage.slot( "isVector" ) ) )
+    {
+    Rcpp::stop( "mask must be a single-channel (scalar) image" );
+    }
   if ( Rcpp::as< unsigned int >( maskimage.slot( "dimension" ) ) != dimension )
     {
     Rcpp::stop( "mask must have the same number of dimensions as the image" );
@@ -1542,6 +1587,19 @@ SEXP antsImage_GetNeighborhood( typename itk::Image< PixelType , Dimension >::Po
   Rcpp::NumericVector pixels(maxSize);
   std::vector<IndexType> indexList;
   indexList.reserve(maxSize);
+
+  // The center is converted to an ITK index and the iterator is built on
+  // it, so it must be a finite index inside the image; offsets around it
+  // that fall outside the image give NA below.
+  std::vector< std::vector< double > > center( Dimension );
+  for ( unsigned int i=0; i<Dimension; i++ )
+    {
+    center[i].push_back( index[i] );
+    }
+  if ( !antsr_check_indices( image.GetPointer(), center ) )
+    {
+    Rcpp::stop( "index not inside the image" );
+    }
 
   RegionType region;
   typename itk::NeighborhoodIterator<ImageType>::SizeType nRadius;
@@ -1798,46 +1856,6 @@ return Rcpp::wrap(NA_REAL); //not reached
 }
 
 
-/*
- * Checks that every (1-based) index is inside the image's buffered region.
- * Each index is converted exactly as the GetPixels/SetPixels loops convert it
- * (index - 1, truncated to the ITK index type) and compared against the
- * region's start and size, so a region with a nonzero start index is handled.
- * The indices form a Cartesian product, so checking each dimension separately
- * covers every voxel that will be read or written. As in R (x[NULL, 1]), an
- * empty index vector selects no voxels; ANTsR expands missing indices itself
- * before calling.
- */
-template< class ImageType >
-bool antsr_check_indices( const ImageType * image,
-                          const std::vector< std::vector< double > > & indices )
-{
-  typedef typename ImageType::IndexValueType IndexValueType;
-  const typename ImageType::RegionType & region = image->GetBufferedRegion();
-  for( unsigned int i = 0; i < ImageType::ImageDimension; ++i )
-    {
-    const IndexValueType start = region.GetIndex(i);
-    const IndexValueType end = start + static_cast< IndexValueType >( region.GetSize(i) );
-    for( size_t j = 0; j < indices[i].size(); ++j )
-      {
-      const double zeroBased = indices[i][j] - 1;
-      // Reject NA/NaN, Inf and anything too large to convert safely before
-      // the conversion itself, which would otherwise be undefined.
-      if( !std::isfinite( zeroBased ) || std::fabs( zeroBased ) > 1.e15 )
-        {
-        return false;
-        }
-      // Compare before truncating too, so e.g. 0.5 is not truncated onto the
-      // first voxel.
-      const IndexValueType idx = static_cast< IndexValueType >( zeroBased );
-      if( zeroBased < start || idx < start || idx >= end )
-        {
-        return false;
-        }
-      }
-    }
-  return true;
-}
 
 /*
  * antsImage_GetPixels

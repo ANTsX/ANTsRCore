@@ -138,6 +138,31 @@ test_that("GetNeighborhood returns the kernel's neighborhood (#189)", {
   expect_equal(res$values, c(7, 8, 9, 12, 13, 14, 17, 18, 19))
 })
 
+test_that("GetNeighborhoodMatrix rejects a one-channel vector mask (#189)", {
+  # mergeChannels() of one image is an itk::VectorImage with components == 1;
+  # it passed the components check and was cast to a scalar itk::Image.
+  img <- seq_image(c(5, 5))
+  vmask <- mergeChannelsR(list(make_test_image(c(5, 5), 1)))
+  expect_true(vmask@isVector)
+  expect_equal(vmask@components, 1)
+  expect_error(
+    antsImage_GetNeighborhoodMatrix(img, vmask, c(1, 1), 0, 0, 0, 0),
+    "single-channel"
+  )
+})
+
+test_that("GetNeighborhood rejects a non-finite or outside center (#189)", {
+  img <- seq_image(c(5, 5))
+  for (bad in list(c(NaN, 3), c(NA, 3), c(Inf, 3), c(-Inf, 3), c(1e300, 3),
+                   c(3, -1e300), c(0, 3), c(6, 3), c(3, 0.5))) {
+    expect_error(antsImage_GetNeighborhood(img, bad, rep(1, 9), c(1, 1), 0),
+                 "not inside", info = deparse(bad))
+  }
+  # a center on the edge still works; offsets outside the image are NA
+  res <- antsImage_GetNeighborhood(img, c(1, 1), rep(1, 9), c(1, 1), 0)
+  expect_equal(res$values, c(NA, NA, NA, NA, 1, 2, NA, 6, 7))
+})
+
 # --- antsSetPixels / antsGetPixels (#190) ------------------------------------
 
 test_that("SetPixels does not write outside the image (#190)", {
