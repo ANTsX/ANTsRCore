@@ -31,6 +31,12 @@ on:
 
 name: ants-ref
 
+# The job builds code from the requested ANTs ref (possibly a fork's pull
+# request), so the token is read-only and is only given to the steps that
+# need it: resolving the ref and installing dependencies.
+permissions:
+  contents: read
+
 jobs:
   check:
     name: ${{ matrix.os }} / ANTs ${{ inputs.ants_ref || 'main' }}
@@ -43,16 +49,18 @@ jobs:
         os: ${{ fromJSON((inputs.windows && '["ubuntu-latest","macos-latest","windows-latest"]') || '["ubuntu-latest","macos-latest"]') }}
 
     env:
-      GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       R_KEEP_PKG_SOURCE: yes
       ANTS_REF: ${{ inputs.ants_ref || 'main' }}
 
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
       - name: Point antstag at the requested ANTs commit
         shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           ref="${ANTS_REF#"#"}"
@@ -64,10 +72,19 @@ jobs:
           elif [[ "$ANTS_REF" =~ ^[0-9a-f]{40}$ ]]; then
             sha="$ANTS_REF"
           else
-            sha=$(git ls-remote "$repo" "refs/heads/$ref" "refs/tags/$ref^{}" "refs/tags/$ref" | head -1 | cut -f1)
+            # An annotated tag lists its tag object first and the commit it
+            # points to as ^{}; take the commit. A lightweight tag or a branch
+            # points at the commit directly.
+            sha=$(git ls-remote "$repo" "refs/tags/$ref^{}" | head -1 | cut -f1)
+            if [[ -z "$sha" ]]; then
+              sha=$(git ls-remote "$repo" "refs/tags/$ref" | head -1 | cut -f1)
+            fi
+            if [[ -z "$sha" ]]; then
+              sha=$(git ls-remote "$repo" "refs/heads/$ref" | head -1 | cut -f1)
+            fi
           fi
-          if [[ -z "$sha" ]]; then
-            echo "::error::could not resolve ANTs ref '$ANTS_REF'"
+          if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::could not resolve ANTs ref '$ANTS_REF' to a commit"
             exit 1
           fi
           old=$(sed -n 's/^antstag=\([0-9a-f]*\).*/\1/p' configure)
@@ -104,6 +121,8 @@ jobs:
           writeLines(lines[!grepl("^Remotes:", lines)], "DESCRIPTION")
 
       - uses: r-lib/actions/setup-r-dependencies@v2
+        env:
+          GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
         with:
           extra-packages: any::rcmdcheck
           needs: check
@@ -114,18 +133,16 @@ jobs:
           build_args: 'c("--no-manual","--compact-vignettes=gs+qpdf")'
           error-on: '"error"'
 
-      # Run ANTsR's tests against the ANTsRCore that R CMD check installed.
-      - name: Run ANTsR's tests
+      # ANTsR's dependencies are installed in their own step, the only one
+      # after R CMD check that gets the token (pak uses it for GitHub).
+      - name: Install ANTsR's dependencies
         if: runner.os == 'Linux' && (github.event_name == 'pull_request' || inputs.antsr_tests)
         shell: Rscript {0}
+        env:
+          GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          lib <- normalizePath(dirname(list.files("check", pattern = "^ANTsRCore$",
-            recursive = TRUE, include.dirs = TRUE, full.names = TRUE)[1]))
-          .libPaths(c(lib, .libPaths()))
-          cat("ANTsRCore", format(packageVersion("ANTsRCore")), "from", find.package("ANTsRCore"), "\n")
-
-          src <- file.path(tempdir(), "ANTsR")
-          system2("git", c("clone", "--depth", "1", "https://github.com/ANTsX/ANTsR.git", src))
+          src <- file.path(Sys.getenv("RUNNER_TEMP"), "ANTsR")
+          stopifnot(system2("git", c("clone", "--depth", "1", "https://github.com/ANTsX/ANTsR.git", src)) == 0)
           desc <- read.dcf(file.path(src, "DESCRIPTION"))
           deps_in <- function(fields) {
             fields <- intersect(fields, colnames(desc))
@@ -141,12 +158,31 @@ jobs:
             tryCatch(pak::pkg_install(p, upgrade = FALSE),
               error = function(e) message("could not install suggested package ", p))
           }
+
+      # Run ANTsR's tests against the ANTsRCore that R CMD check installed.
+      - name: Run ANTsR's tests
+        if: runner.os == 'Linux' && (github.event_name == 'pull_request' || inputs.antsr_tests)
+        shell: Rscript {0}
+        run: |
+          # Fail rather than fall back to some other installed ANTsRCore.
+          hits <- list.files("check", pattern = "^ANTsRCore$",
+            recursive = TRUE, include.dirs = TRUE, full.names = TRUE)
+          hits <- hits[file.exists(file.path(hits, "DESCRIPTION"))]
+          if (!length(hits)) stop("no ANTsRCore installed under check/ by R CMD check")
+          built <- normalizePath(hits[1])
+          lib <- dirname(built)
+          .libPaths(c(lib, .libPaths()))
+          stopifnot(identical(normalizePath(find.package("ANTsRCore")), built))
+          cat("ANTsRCore", format(packageVersion("ANTsRCore")), "from", built, "\n")
+
+          src <- file.path(Sys.getenv("RUNNER_TEMP"), "ANTsR")
           stopifnot(system2(file.path(R.home("bin"), "R"),
             c("CMD", "INSTALL", "--no-test-load", src),
             env = paste0("R_LIBS=", paste(.libPaths(), collapse = ":"))) == 0)
 
           library(testthat)
           library(ANTsR)
+          stopifnot(identical(normalizePath(getNamespaceInfo("ANTsRCore", "path")), built))
           res <- as.data.frame(test_dir(file.path(src, "tests", "testthat"),
             reporter = "summary", stop_on_failure = FALSE, load_package = "none"))
           bad <- res[res$failed > 0 | res$error, c("file", "test")]
