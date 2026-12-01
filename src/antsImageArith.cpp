@@ -1,4 +1,5 @@
 #include <cmath>
+#include <limits>
 #include <algorithm>
 #include <vector>
 #include <string>
@@ -21,6 +22,50 @@
 
     in R: x == (x %% y) + y * ( x %/% y )
 */
+
+/*
+  R's %% and %/% for doubles, ported from myfmod() and myfloor() in R's
+  src/main/arithmetic.c. A plain floor(x / y) gives 3 %/% 0.1 == 30 (R: 29,
+  since 0.1 is slightly more than 1/10) and x - y * floor(x / y) gives
+  3 %% Inf == NaN (R: 3). R's "probable complete loss of accuracy in modulus"
+  warning is omitted: these run in ITK worker threads, where calling R is not
+  allowed.
+*/
+inline double antsr_fmod( double x1, double x2 )
+{
+  if ( x2 == 0.0 )
+    {
+    return std::numeric_limits< double >::quiet_NaN();
+    }
+  if ( std::fabs( x2 ) * std::numeric_limits< double >::epsilon() > 1 &&
+       std::isfinite( x1 ) && std::fabs( x1 ) <= std::fabs( x2 ) )
+    {
+    return ( std::fabs( x1 ) == std::fabs( x2 ) ) ? 0 :
+      ( ( x1 < 0 && x2 > 0 ) || ( x2 < 0 && x1 > 0 ) ) ? x1 + x2 : x1;
+    }
+  const double q = x1 / x2;
+  const long double tmp = static_cast< long double >( x1 ) -
+    std::floor( q ) * static_cast< long double >( x2 );
+  return static_cast< double >( tmp - std::floor( tmp / x2 ) * x2 );
+}
+
+inline double antsr_idiv( double x1, double x2 )
+{
+  const double q = x1 / x2;
+  if ( x2 == 0.0 || std::fabs( q ) * std::numeric_limits< double >::epsilon() > 1 ||
+       !std::isfinite( q ) )
+    {
+    return q;
+    }
+  if ( std::fabs( q ) < 1 )
+    {
+    return ( q < 0 ) ? -1 :
+      ( ( x1 < 0 && x2 > 0 ) || ( x1 > 0 && x2 < 0 ) ) ? -1 : 0;
+    }
+  const long double tmp = static_cast< long double >( x1 ) -
+    std::floor( q ) * static_cast< long double >( x2 );
+  return static_cast< double >( std::floor( q ) + std::floor( tmp / x2 ) );
+}
 
 
 namespace itk
@@ -99,7 +144,8 @@ namespace itk
            ValueType bVal = GetValueType::NthValue(i,B);
 
            ConvertType::SetNthComponent(i, output,
-              static_cast<ValueType>( std::floor( static_cast<double>(aVal) / bVal)));
+              static_cast<ValueType>( antsr_idiv( static_cast<double>(aVal),
+                                                  static_cast<double>(bVal) ) ) );
          }
          return output;
        }
@@ -140,11 +186,8 @@ namespace itk
            ValueType aVal = GetValueType::NthValue(i,A);
            ValueType bVal = GetValueType::NthValue(i,B);
 
-           ValueType val = static_cast<ValueType>( aVal - bVal*std::floor( static_cast<double>(aVal) / bVal ) );
-           if ( (val < 0 ) && ( bVal > 0) )
-           {
-             val = static_cast<ValueType>( val + bVal );
-           }
+           ValueType val = static_cast<ValueType>( antsr_fmod( static_cast<double>(aVal),
+                                                               static_cast<double>(bVal) ) );
 
            ConvertType::SetNthComponent(i, output, val);
 
@@ -342,6 +385,127 @@ namespace itk
   }
 
 
+/*
+  Integer division, as R does it: `/`, `%%` and `%/%` on an integer
+  ("unsigned int" / "unsigned char") image are computed in double, as R
+  promotes integers to double, and the result is returned as a float image
+  (or a double image when the other operand is a double image). Computing
+  them in the integer type truncates (5 / 2 == 2) and, for a zero divisor,
+  raises SIGFPE and kills R. Casting the inputs to float instead would round
+  unsigned int values above 2^24 and fractional R operands such as 0.3 before
+  the calculation (3 %/% 0.3 gave 9, not 10); computing in double and
+  rounding only the result avoids both.
+*/
+inline bool antsr_is_division_operator( const std::string & op )
+{
+  return ( op == "/" ) || ( op == "%%" ) || ( op == "%/%" );
+}
+
+inline bool antsr_is_integer_pixeltype( const std::string & pixeltype )
+{
+  return ( pixeltype == "unsigned int" ) || ( pixeltype == "unsigned char" );
+}
+
+template< class InputImageType, class OutputImageType >
+SEXP antsr_cast_image( SEXP r_antsimage )
+{
+  typename OutputImageType::Pointer output =
+    Rcpp::castSEXP< InputImageType, OutputImageType >( r_antsimage );
+  return Rcpp::wrap( output );
+}
+
+template< class PixelType, unsigned int Dimension >
+SEXP antsr_cast_to_double( SEXP r_antsimage, bool isVector )
+{
+  if ( isVector )
+    {
+    return antsr_cast_image< itk::VectorImage< PixelType, Dimension >,
+                             itk::VectorImage< double, Dimension > >( r_antsimage );
+    }
+  return antsr_cast_image< itk::Image< PixelType, Dimension >,
+                           itk::Image< double, Dimension > >( r_antsimage );
+}
+
+template< class PixelType >
+SEXP antsr_cast_to_double( SEXP r_antsimage, unsigned int dimension, bool isVector )
+{
+  if ( dimension == 2 ) return antsr_cast_to_double< PixelType, 2 >( r_antsimage, isVector );
+  if ( dimension == 3 ) return antsr_cast_to_double< PixelType, 3 >( r_antsimage, isVector );
+  if ( dimension == 4 ) return antsr_cast_to_double< PixelType, 4 >( r_antsimage, isVector );
+  Rcpp::stop( "Unsupported Dimension" );
+}
+
+// Returns r_antsimage as a double image when r_operator is a division operator
+// and the image is integer-typed; otherwise returns r_antsimage unchanged.
+template< class PixelType >
+SEXP antsr_cast_to_float( SEXP r_antsimage, unsigned int dimension, bool isVector )
+{
+  if ( dimension == 2 )
+    {
+    return isVector ?
+      antsr_cast_image< itk::VectorImage< PixelType, 2 >, itk::VectorImage< float, 2 > >( r_antsimage ) :
+      antsr_cast_image< itk::Image< PixelType, 2 >, itk::Image< float, 2 > >( r_antsimage );
+    }
+  if ( dimension == 3 )
+    {
+    return isVector ?
+      antsr_cast_image< itk::VectorImage< PixelType, 3 >, itk::VectorImage< float, 3 > >( r_antsimage ) :
+      antsr_cast_image< itk::Image< PixelType, 3 >, itk::Image< float, 3 > >( r_antsimage );
+    }
+  if ( dimension == 4 )
+    {
+    return isVector ?
+      antsr_cast_image< itk::VectorImage< PixelType, 4 >, itk::VectorImage< float, 4 > >( r_antsimage ) :
+      antsr_cast_image< itk::Image< PixelType, 4 >, itk::Image< float, 4 > >( r_antsimage );
+    }
+  Rcpp::stop( "Unsupported Dimension" );
+}
+
+inline bool antsr_is_double_image( SEXP r_antsimage )
+{
+  if ( !Rf_isS4( r_antsimage ) )
+    {
+    return false;
+    }
+  Rcpp::S4 antsimage( r_antsimage );
+  return Rcpp::as< std::string >( antsimage.slot( "pixeltype" ) ) == "double";
+}
+
+// Returns the double result of a promoted division as a float image. Results
+// that are not double images (e.g. NA for an error) are returned unchanged.
+inline SEXP antsr_division_result_to_float( SEXP r_result )
+{
+  if ( !antsr_is_double_image( r_result ) )
+    {
+    return r_result;
+    }
+  Rcpp::S4 result( r_result );
+  unsigned int dimension = Rcpp::as< int >( result.slot( "dimension" ) );
+  bool isVector = Rcpp::as< bool >( result.slot( "isVector" ) );
+  return antsr_cast_to_float< double >( r_result, dimension, isVector );
+}
+
+inline SEXP antsr_promote_for_division( SEXP r_antsimage, SEXP r_operator )
+{
+  if ( !antsr_is_division_operator( Rcpp::as< std::string >( r_operator ) ) )
+    {
+    return r_antsimage;
+    }
+  Rcpp::S4 antsimage( r_antsimage );
+  std::string pixeltype = Rcpp::as< std::string >( antsimage.slot( "pixeltype" ) );
+  if ( !antsr_is_integer_pixeltype( pixeltype ) )
+    {
+    return r_antsimage;
+    }
+  unsigned int dimension = Rcpp::as< int >( antsimage.slot( "dimension" ) );
+  bool isVector = Rcpp::as< bool >( antsimage.slot( "isVector" ) );
+  if ( pixeltype == "unsigned int" )
+    {
+    return antsr_cast_to_double< unsigned int >( r_antsimage, dimension, isVector );
+    }
+  return antsr_cast_to_double< unsigned char >( r_antsimage, dimension, isVector );
+}
+
 
 template< class ImageType >
 SEXP antsImageArithImageNumeric( SEXP r_antsimage, SEXP r_numeric, SEXP r_operator )
@@ -495,6 +659,13 @@ try
     {
       Rcpp::Rcout << "Unspecified Arguments" << std::endl;
       return Rcpp::wrap( NA_REAL );
+    }
+
+  Rcpp::RObject promoted( antsr_promote_for_division( r_antsimage, r_operator ) );
+  if ( promoted != r_antsimage )
+    {
+    return antsr_division_result_to_float(
+      antsImageArithImageNumeric( promoted, r_numeric, r_operator ) );
     }
 
   Rcpp::S4 antsimage( r_antsimage ) ;
@@ -813,6 +984,13 @@ try
       return Rcpp::wrap( NA_REAL );
     }
 
+  Rcpp::RObject promoted( antsr_promote_for_division( r_antsimage, r_operator ) );
+  if ( promoted != r_antsimage )
+    {
+    return antsr_division_result_to_float(
+      antsImageArithNumericImage( r_numeric, promoted, r_operator ) );
+    }
+
   Rcpp::S4 antsimage( r_antsimage ) ;
   std::string pixeltype = Rcpp::as< std::string >( antsimage.slot( "pixeltype" ) );
   unsigned int dimension = Rcpp::as< int >( antsimage.slot( "dimension" ) );
@@ -1109,7 +1287,6 @@ try
       return Rcpp::wrap( NA_REAL );
     }
 
-
   Rcpp::S4 antsimage1(r_antsimage1);
   unsigned int nComponents = Rcpp::as<unsigned int>( antsimage1.slot("components") );
   bool isVector = Rcpp::as<bool>( antsimage1.slot("isVector") );
@@ -1140,6 +1317,29 @@ try
   unsigned int dimension = Rcpp::as< int >( antsimage1.slot( "dimension" ) );
 
   std::string pixeltype2 = Rcpp::as< std::string >( antsimage2.slot( "pixeltype" ) );
+
+  Rcpp::RObject promoted1( antsr_promote_for_division( r_antsimage1, r_operator ) );
+  Rcpp::RObject promoted2( antsr_promote_for_division( r_antsimage2, r_operator ) );
+  if ( ( promoted1 != r_antsimage1 ) || ( promoted2 != r_antsimage2 ) )
+    {
+    // Scalar image conversion accepts mixed pixel types. Vector image conversion
+    // requires both inputs to already have the computation pixel type.
+    if ( isVector && pixeltype == "float" )
+      {
+      promoted1 = antsr_cast_to_double< float >( r_antsimage1, dimension, true );
+      }
+    if ( isVector && pixeltype2 == "float" )
+      {
+      promoted2 = antsr_cast_to_double< float >( r_antsimage2, dimension, true );
+      }
+
+    Rcpp::RObject result( antsImageArithImageImage( promoted1, promoted2, r_operator ) );
+    if ( pixeltype == "double" || pixeltype2 == "double" )
+      {
+      return result;
+      }
+    return antsr_division_result_to_float( result );
+    }
 
   pixeltype = pixeltype_highest_precision( pixeltype, pixeltype2 );
   //Rcpp::Rcout << "Arith returning pixeltype: " << pixeltype << std::endl;
