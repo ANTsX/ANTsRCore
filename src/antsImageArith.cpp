@@ -344,9 +344,12 @@ namespace itk
 
 /*
   Integer division, as R does it: `/`, `%%` and `%/%` on an integer
-  ("unsigned int" / "unsigned char") image are computed in float, like R
-  promoting integers to double. Computing them in the integer type truncates
-  (5 / 2 == 2) and, for a zero divisor, raises SIGFPE and kills R.
+  ("unsigned int" / "unsigned char") image are computed in double, as R
+  promotes integers to double. Computing them in the integer type truncates
+  (5 / 2 == 2) and, for a zero divisor, raises SIGFPE and kills R. Double
+  (not float) keeps every unsigned int value exact (float is exact only up
+  to 2^24) and keeps a fractional R operand such as 0.3 in double, so
+  3 %/% 0.3 is 10 as in R rather than 9.
 */
 inline bool antsr_is_division_operator( const std::string & op )
 {
@@ -367,27 +370,27 @@ SEXP antsr_cast_image( SEXP r_antsimage )
 }
 
 template< class PixelType, unsigned int Dimension >
-SEXP antsr_cast_to_float( SEXP r_antsimage, bool isVector )
+SEXP antsr_cast_to_double( SEXP r_antsimage, bool isVector )
 {
   if ( isVector )
     {
     return antsr_cast_image< itk::VectorImage< PixelType, Dimension >,
-                             itk::VectorImage< float, Dimension > >( r_antsimage );
+                             itk::VectorImage< double, Dimension > >( r_antsimage );
     }
   return antsr_cast_image< itk::Image< PixelType, Dimension >,
-                           itk::Image< float, Dimension > >( r_antsimage );
+                           itk::Image< double, Dimension > >( r_antsimage );
 }
 
 template< class PixelType >
-SEXP antsr_cast_to_float( SEXP r_antsimage, unsigned int dimension, bool isVector )
+SEXP antsr_cast_to_double( SEXP r_antsimage, unsigned int dimension, bool isVector )
 {
-  if ( dimension == 2 ) return antsr_cast_to_float< PixelType, 2 >( r_antsimage, isVector );
-  if ( dimension == 3 ) return antsr_cast_to_float< PixelType, 3 >( r_antsimage, isVector );
-  if ( dimension == 4 ) return antsr_cast_to_float< PixelType, 4 >( r_antsimage, isVector );
+  if ( dimension == 2 ) return antsr_cast_to_double< PixelType, 2 >( r_antsimage, isVector );
+  if ( dimension == 3 ) return antsr_cast_to_double< PixelType, 3 >( r_antsimage, isVector );
+  if ( dimension == 4 ) return antsr_cast_to_double< PixelType, 4 >( r_antsimage, isVector );
   Rcpp::stop( "Unsupported Dimension" );
 }
 
-// Returns r_antsimage as a float image when r_operator is a division operator
+// Returns r_antsimage as a double image when r_operator is a division operator
 // and the image is integer-typed; otherwise returns r_antsimage unchanged.
 inline SEXP antsr_promote_for_division( SEXP r_antsimage, SEXP r_operator )
 {
@@ -405,9 +408,9 @@ inline SEXP antsr_promote_for_division( SEXP r_antsimage, SEXP r_operator )
   bool isVector = Rcpp::as< bool >( antsimage.slot( "isVector" ) );
   if ( pixeltype == "unsigned int" )
     {
-    return antsr_cast_to_float< unsigned int >( r_antsimage, dimension, isVector );
+    return antsr_cast_to_double< unsigned int >( r_antsimage, dimension, isVector );
     }
-  return antsr_cast_to_float< unsigned char >( r_antsimage, dimension, isVector );
+  return antsr_cast_to_double< unsigned char >( r_antsimage, dimension, isVector );
 }
 
 

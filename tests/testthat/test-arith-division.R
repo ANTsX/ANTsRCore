@@ -1,4 +1,4 @@
-# `/`, `%%` and `%/%` on integer images are computed in float, as R promotes
+# `/`, `%%` and `%/%` on integer images are computed in double, as R promotes
 # integers to double (#185). In the integer type they truncated and a zero
 # divisor raised SIGFPE, killing R.
 
@@ -8,7 +8,7 @@ test_that("dividing an integer image by zero gives Inf/NaN instead of SIGFPE (#1
   for (pt in int_types) {
     lab <- make_test_image(c(4, 4), 3, pt)
     res <- antsImageArithImageNumeric(lab, 0, "/")
-    expect_identical(res@pixeltype, "float")
+    expect_identical(res@pixeltype, "double")
     expect_identical(img_values(res), Inf)
 
     zero <- make_test_image(c(4, 4), 0, pt)
@@ -43,6 +43,44 @@ test_that("%% and %/% on integer images follow R semantics (#185)", {
     expect_true(is.nan(img_values(antsImageArithImageImage(five, zero, "%%"))))
     expect_identical(img_values(antsImageArithImageImage(five, zero, "%/%")), Inf)
   }
+})
+
+test_that("fractional numeric operands stay in double (#185)", {
+  # The divisor used to be rounded to float, so 3 %/% 0.3 gave 9 and
+  # 3 %% 0.3 gave about 0.3.
+  for (pt in int_types) {
+    three <- make_test_image(c(4, 4), 3, pt)
+    for (y in c(0.3, 0.7, 1.1, 2.5)) {
+      expect_equal(img_values(antsImageArithImageNumeric(three, y, "%/%")), 3 %/% y,
+                   info = paste(pt, y))
+      expect_equal(img_values(antsImageArithImageNumeric(three, y, "%%")), 3 %% y,
+                   tolerance = 1e-12, info = paste(pt, y))
+      expect_equal(img_values(antsImageArithImageNumeric(three, y, "/")), 3 / y,
+                   tolerance = 1e-12, info = paste(pt, y))
+    }
+    expect_equal(img_values(antsImageArithNumericImage(0.9, three, "%/%")), 0.9 %/% 3)
+    expect_equal(img_values(antsImageArithNumericImage(0.9, three, "%%")), 0.9 %% 3)
+  }
+})
+
+test_that("unsigned int values above 2^24 are not rounded (#185)", {
+  big <- 2^24 + 1
+  # make_test_image builds via float, which cannot hold 2^24 + 1
+  arr <- array(big, c(4, 4))
+  u <- AntsImageClone(
+    antsImage_asantsImage(arr, "double", c(1, 1), c(0, 0), diag(2), FALSE),
+    "unsigned int"
+  )
+  expect_equal(img_values(u), big)
+  d <- make_test_image(c(4, 4), 2, "double")
+
+  res <- antsImageArithImageImage(u, d, "%%")
+  expect_identical(res@pixeltype, "double")
+  expect_identical(img_values(res), big %% 2)
+  expect_identical(img_values(antsImageArithImageImage(u, d, "%/%")), big %/% 2)
+  expect_identical(img_values(antsImageArithImageImage(d, u, "/")), 2 / big)
+  expect_identical(img_values(antsImageArithImageNumeric(u, 2, "%%")), big %% 2)
+  expect_identical(img_values(antsImageArithNumericImage(big + 1, u, "%%")), 1)
 })
 
 test_that("other operators keep the integer pixeltype", {
