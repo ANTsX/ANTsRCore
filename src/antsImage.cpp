@@ -1068,7 +1068,7 @@ SEXP antsImage_GetNeighborhoodMatrix( typename itk::Image< PixelType , Dimension
       it.GoToBegin();
       while( !it.IsAtEnd() )
         {
-        if ( it.Value() > 1.e-6 ) // use epsilon instead of zero
+        if ( it.Value() > 0 ) // same rule as the voxel count above
           {
           double mean = 0;
           double count = 0;
@@ -1135,7 +1135,7 @@ SEXP antsImage_GetNeighborhoodMatrix( typename itk::Image< PixelType , Dimension
     it.GoToBegin();
     while( !it.IsAtEnd() )
       {
-      if ( it.Value() > 1.e-6 ) // use epsilon instead of zero
+      if ( it.Value() > 0 ) // same rule as the voxel count above
         {
         double mean = 0;
         double count = 0;

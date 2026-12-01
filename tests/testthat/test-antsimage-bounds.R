@@ -89,6 +89,20 @@ test_that("GetNeighborhoodMatrix keeps fractional mask values for every image pi
   }
 })
 
+test_that("GetNeighborhoodMatrix uses mask > 0 in every mode (#189)", {
+  # Voxels were counted with > 0 but the default and gradient paths filled
+  # columns only for > 1e-6, so a 1e-8 mask gave all-zero columns there and
+  # real values with spatial output.
+  img <- seq_image(c(2, 2))
+  mask <- make_test_image(c(2, 2), 1e-8, "float")
+  default <- antsImage_GetNeighborhoodMatrix(img, mask, c(0, 0), 0, 0, 0, 0)
+  spatial <- antsImage_GetNeighborhoodMatrix(img, mask, c(0, 0), 0, 0, 1, 0)
+  gradient <- antsImage_GetNeighborhoodMatrix(img, mask, c(0, 0), 0, 0, 0, 1)
+  expect_equal(as.vector(default), 1:4)
+  expect_equal(as.vector(spatial$values), 1:4)
+  expect_equal(as.vector(gradient$values), 1:4)
+})
+
 test_that("GetNeighborhood rejects even or mis-sized kernels (#189)", {
   img <- make_test_image(c(20, 20), 1)
   expect_error(
