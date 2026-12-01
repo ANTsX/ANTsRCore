@@ -107,6 +107,33 @@ test_that("unsigned int values above 2^24 are not rounded (#185)", {
   expect_identical(antsImageArithImageImage(u, u, "%%")@pixeltype, "float")
 })
 
+test_that("mixed integer and float vector images support division in both orders", {
+  vector_image <- function(values, pixeltype) {
+    mergeChannelsR(lapply(values, function(value) {
+      make_test_image(c(4, 4), value, pixeltype)
+    }))
+  }
+
+  integers <- c(5, 7)
+  fractions <- c(2.5, 2)
+  floating <- vector_image(fractions, "float")
+  for (pt in int_types) {
+    integer_image <- vector_image(integers, pt)
+    for (op in c("/", "%%", "%/%")) {
+      operate <- match.fun(op)
+      left <- antsImageArithImageImage(integer_image, floating, op)
+      right <- antsImageArithImageImage(floating, integer_image, op)
+
+      expect_identical(left@pixeltype, "float")
+      expect_identical(right@pixeltype, "float")
+      expect_equal(vapply(splitChannelsR(left), img_values, numeric(1)),
+                   operate(integers, fractions), tolerance = 1e-6)
+      expect_equal(vapply(splitChannelsR(right), img_values, numeric(1)),
+                   operate(fractions, integers), tolerance = 1e-6)
+    }
+  }
+})
+
 test_that("other operators keep the integer pixeltype", {
   lab <- make_test_image(c(4, 4), 3, "unsigned int")
   expect_identical(antsImageArithImageNumeric(lab, 2, "*")@pixeltype, "unsigned int")

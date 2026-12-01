@@ -1287,20 +1287,6 @@ try
       return Rcpp::wrap( NA_REAL );
     }
 
-  Rcpp::RObject promoted1( antsr_promote_for_division( r_antsimage1, r_operator ) );
-  Rcpp::RObject promoted2( antsr_promote_for_division( r_antsimage2, r_operator ) );
-  if ( ( promoted1 != r_antsimage1 ) || ( promoted2 != r_antsimage2 ) )
-    {
-    // Keep a double result when either input was a double image.
-    Rcpp::RObject result( antsImageArithImageImage( promoted1, promoted2, r_operator ) );
-    if ( antsr_is_double_image( r_antsimage1 ) || antsr_is_double_image( r_antsimage2 ) )
-      {
-      return result;
-      }
-    return antsr_division_result_to_float( result );
-    }
-
-
   Rcpp::S4 antsimage1(r_antsimage1);
   unsigned int nComponents = Rcpp::as<unsigned int>( antsimage1.slot("components") );
   bool isVector = Rcpp::as<bool>( antsimage1.slot("isVector") );
@@ -1331,6 +1317,29 @@ try
   unsigned int dimension = Rcpp::as< int >( antsimage1.slot( "dimension" ) );
 
   std::string pixeltype2 = Rcpp::as< std::string >( antsimage2.slot( "pixeltype" ) );
+
+  Rcpp::RObject promoted1( antsr_promote_for_division( r_antsimage1, r_operator ) );
+  Rcpp::RObject promoted2( antsr_promote_for_division( r_antsimage2, r_operator ) );
+  if ( ( promoted1 != r_antsimage1 ) || ( promoted2 != r_antsimage2 ) )
+    {
+    // Scalar image conversion accepts mixed pixel types. Vector image conversion
+    // requires both inputs to already have the computation pixel type.
+    if ( isVector && pixeltype == "float" )
+      {
+      promoted1 = antsr_cast_to_double< float >( r_antsimage1, dimension, true );
+      }
+    if ( isVector && pixeltype2 == "float" )
+      {
+      promoted2 = antsr_cast_to_double< float >( r_antsimage2, dimension, true );
+      }
+
+    Rcpp::RObject result( antsImageArithImageImage( promoted1, promoted2, r_operator ) );
+    if ( pixeltype == "double" || pixeltype2 == "double" )
+      {
+      return result;
+      }
+    return antsr_division_result_to_float( result );
+    }
 
   pixeltype = pixeltype_highest_precision( pixeltype, pixeltype2 );
   //Rcpp::Rcout << "Arith returning pixeltype: " << pixeltype << std::endl;
