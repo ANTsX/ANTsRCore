@@ -5,7 +5,7 @@
 #
 # Run it from the Actions tab ("Run workflow"), giving ants_ref as one of:
 #   - a branch or tag of ANTsX/ANTs, e.g. main or v2.6.5
-#   - a commit SHA in ANTsX/ANTs
+#   - a commit SHA in ANTsX/ANTs, full or abbreviated (at least 7 characters)
 #   - a pull request of ANTsX/ANTs, e.g. #2084 (its head commit, from its fork)
 # Nothing is committed: the antstag change only exists inside the job.
 on:
@@ -69,8 +69,13 @@ jobs:
             # a pull request: build its head commit from the fork it came from
             repo=$(gh api "repos/ANTsX/ANTs/pulls/$ref" -q .head.repo.clone_url)
             sha=$(gh api "repos/ANTsX/ANTs/pulls/$ref" -q .head.sha)
-          elif [[ "$ANTS_REF" =~ ^[0-9a-f]{40}$ ]]; then
-            sha="$ANTS_REF"
+          elif [[ "$ANTS_REF" =~ ^[0-9a-f]{7,40}$ ]]; then
+            # a full or abbreviated commit SHA: the commits API checks that it
+            # exists in ANTsX/ANTs and expands an abbreviation to the full SHA
+            sha=$(gh api "repos/ANTsX/ANTs/commits/$ANTS_REF" -q .sha) || {
+              echo "::error::no commit '$ANTS_REF' in ANTsX/ANTs"
+              exit 1
+            }
           else
             # An annotated tag lists its tag object first and the commit it
             # points to as ^{}; take the commit. A lightweight tag or a branch
