@@ -16,6 +16,9 @@ name: pkg-build
 jobs:
   R-CMD-check:
     runs-on: ${{ matrix.config.os }}
+    # A stalled check (e.g. R not exiting after the tests) fails after 3 hours
+    # on Windows and 2 hours elsewhere, instead of GitHub's 6-hour default.
+    timeout-minutes: ${{ matrix.config.os == 'windows-latest' && 180 || 120 }}
 
     name: ${{ matrix.config.os }} (${{ matrix.config.r }})
 
@@ -33,7 +36,6 @@ jobs:
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
       R_KEEP_PKG_SOURCE: yes
-      ITKR_RELEASE_ASSET: ITKR-release.zip
 
     steps:
       - uses: actions/checkout@v6
@@ -43,75 +45,18 @@ jobs:
           r-version: ${{ matrix.config.r }}
           http-user-agent: ${{ matrix.config.http-user-agent }}
           use-public-rspm: true
+          extra-repositories: https://antsx.r-universe.dev
 
-      - name: Install ITKR binary
+      # ITKR comes from the ANTsX r-universe (extra-repositories in setup-r).
+      # On Windows, building it from the GitHub source named in Remotes takes
+      # hours, so drop Remotes there and let pak take the r-universe binary.
+      # Linux and macOS keep building ITKR from Remotes.
+      - name: Use the r-universe ITKR binary on Windows
         if: runner.os == 'Windows'
         shell: Rscript {0}
         run: |
-          asset <- Sys.getenv("ITKR_RELEASE_ASSET")
-          url <- sprintf("https://github.com/ANTsX/ITKR/releases/latest/download/%s", asset)
-          dest <- file.path(tempdir(), "ITKR_0.6.0.2.zip")
-          unpack <- file.path(tempdir(), "ITKR")
-
-          unlink(unpack, recursive = TRUE, force = TRUE)
-          dir.create(unpack, recursive = TRUE, showWarnings = FALSE)
-
-          download.file(url, dest, mode = "wb", quiet = TRUE)
-          print(getOption("unzip"))
-          unzip(dest, exdir = unpack)
-          print("unpack")
-          # print(list.files(unpack, recursive = TRUE))
-
-          desc <- list.files(unpack, pattern = "^DESCRIPTION$", recursive = TRUE, full.names = TRUE)[1]
-          if (is.na(desc) || !nzchar(desc)) {
-            stop(sprintf("Could not find DESCRIPTION inside %s", asset))
-          }
-          print(paste0("desc", desc))
-          
-          get_description_deps <- function(path = "DESCRIPTION",
-                                 fields = c("Depends", "Imports", "LinkingTo"),
-                                 include_r = FALSE) {
-            dcf <- read.dcf(path)
-          
-            deps <- tools:::.split_dependencies(dcf[1, fields[fields %in% colnames(dcf)]])
-            pkgs <- names(deps)
-          
-            if (!include_r) {
-              pkgs <- setdiff(pkgs, "R")
-            }
-          
-            unique(pkgs)
-          }
-          install.packages(get_description_deps(desc))
-          
-          pkgdir <- dirname(desc)
-          print(paste0("pkgdir is ", pkgdir))
-          print(list.files(pkgdir))
-          ver = read.dcf(desc, "Version")[,1]
-          tdir = getwd()
-          # keep the rebuilt ITKR zip out of the package source tree
-          # (it was being picked up by R CMD build/check)
-          zdir = Sys.getenv("RUNNER_TEMP", tempdir())
-          itkr_source = file.path(zdir, paste0("ITKR_", ver, ".zip"))
-          print(paste0("itkr_source, ", itkr_source))
-          setwd(dirname(pkgdir))
-          zip(itkr_source, files = list.files("ITKR/", recursive = TRUE, full.names = TRUE))
-          setwd(tdir)
-          print(paste0("itkr_source, ", itkr_source))
-          install.packages(itkr_source, repos = NULL, type = "win.binary")
-          print("require")
-          print(requireNamespace("ITKR", quietly = FALSE))
-
-          if (!requireNamespace("ITKR", quietly = TRUE)) {
-            stop("ITKR binary is not installed, refusing to edit DESCRIPTION")
-          }
-
-          desc <- "DESCRIPTION"
-          lines <- readLines(desc, warn = FALSE)
-          rem = grepl("^Remotes:\\s*", lines)
-          itkr_source = normalizePath(itkr_source, winslash = "/")
-          lines[rem] <- sub("ANTsX/ITKR", paste0("ITKR=local::", itkr_source), lines[rem])
-          writeLines(lines, desc)
+          lines <- readLines("DESCRIPTION", warn = FALSE)
+          writeLines(lines[!grepl("^Remotes:", lines)], "DESCRIPTION")
 
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
@@ -119,10 +64,61 @@ jobs:
           needs: check
 
       - uses: r-lib/actions/check-r-package@v2
+        # Stop a stalled check early enough for the Windows exit diagnostic
+        # below to run inside the job's time limit.
+        timeout-minutes: ${{ runner.os == 'Windows' && 165 || 110 }}
         with:
           upload-snapshots: true
           build_args: 'c("--no-manual","--compact-vignettes=gs+qpdf")'
           error-on: '"error"'
+
+      # Windows checks have stalled after their tests pass because R never
+      # exits. Run a few short scripts against the ANTsRCore this job built
+      # and against the r-universe binary, killing any that are still running
+      # after 15 seconds, to see which ones keep R from exiting.
+      - name: Diagnose R not exiting on Windows
+        if: always() && runner.os == 'Windows'
+        timeout-minutes: 4
+        shell: pwsh
+        run: |
+          $ciLib = (Get-ChildItem -Path check -Recurse -Directory -Filter 'ANTsRCore.Rcheck' -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
+          $ruLib = Join-Path $env:RUNNER_TEMP 'ru-lib'
+          New-Item -ItemType Directory -Force -Path $ruLib | Out-Null
+          $ruLibR = $ruLib -replace '\\', '/'
+          Rscript -e "install.packages('ANTsRCore', lib = '$ruLibR', repos = 'https://antsx.r-universe.dev', type = 'win.binary', dependencies = FALSE); cat('r-universe ANTsRCore', as.character(packageVersion('ANTsRCore', lib.loc = '$ruLibR')), '\n')"
+
+          $probes = [ordered]@{
+            'load only'           = 'library(ANTsRCore)'
+            'read a valid header' = 'library(ANTsRCore); invisible(AntsImageHeaderInfo(system.file("extdata", "r16slice.jpg", package = "ANTsRCore")))'
+            'header error path'   = 'library(ANTsRCore); f <- tempfile(fileext = ".nii.gz"); writeLines("not an image", f); try(AntsImageHeaderInfo(f))'
+          }
+          $builds = [ordered]@{ 'CI build' = $ciLib; 'r-universe binary' = $ruLib }
+          $summary = @('| ANTsRCore | script | result |', '|---|---|---|')
+          $i = 0
+          foreach ($b in $builds.Keys) {
+            if (-not $builds[$b]) { $summary += "| $b | (all) | library not found |"; continue }
+            $lib = $builds[$b] -replace '\\', '/'
+            foreach ($name in $probes.Keys) {
+              $i++
+              $script = Join-Path $env:RUNNER_TEMP "probe$i.R"
+              Set-Content -Path $script -Value ".libPaths(c('$lib', .libPaths())); cat('ANTsRCore from', find.package('ANTsRCore'), '\n'); $($probes[$name]); cat('reached the end of the script\n')"
+              $out = Join-Path $env:RUNNER_TEMP "probe$i.out"
+              $err = Join-Path $env:RUNNER_TEMP "probe$i.err"
+              $p = Start-Process -FilePath 'Rscript' -ArgumentList "`"$script`"" -NoNewWindow -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
+              if ($p.WaitForExit(15000)) {
+                $result = "exited, code $($p.ExitCode)"
+              } else {
+                & taskkill /T /F /PID $p.Id | Out-Null
+                $result = 'HUNG: still running after 15s, killed'
+              }
+              Write-Host "::group::$b / $name : $result"
+              Get-Content $out, $err -ErrorAction SilentlyContinue
+              Write-Host '::endgroup::'
+              $summary += "| $b | $name | $result |"
+            }
+          }
+          $summary | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          $summary | ForEach-Object { Write-Host $_ }
 
       # On a Windows build failure, keep the ANTs (antb) CMake build tree and
       # the linker/Makevars files. R CMD check builds in a temporary copy of
