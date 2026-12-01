@@ -64,10 +64,61 @@ jobs:
           needs: check
 
       - uses: r-lib/actions/check-r-package@v2
+        # Stop a stalled check early enough for the Windows exit diagnostic
+        # below to run inside the job's 120 minutes.
+        timeout-minutes: 95
         with:
           upload-snapshots: true
           build_args: 'c("--no-manual","--compact-vignettes=gs+qpdf")'
           error-on: '"error"'
+
+      # Windows checks have stalled after their tests pass because R never
+      # exits. Run a few short scripts against the ANTsRCore this job built
+      # and against the r-universe binary, killing any that are still running
+      # after 15 seconds, to see which ones keep R from exiting.
+      - name: Diagnose R not exiting on Windows
+        if: always() && runner.os == 'Windows'
+        timeout-minutes: 4
+        shell: pwsh
+        run: |
+          $ciLib = (Get-ChildItem -Path check -Recurse -Directory -Filter 'ANTsRCore.Rcheck' -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
+          $ruLib = Join-Path $env:RUNNER_TEMP 'ru-lib'
+          New-Item -ItemType Directory -Force -Path $ruLib | Out-Null
+          $ruLibR = $ruLib -replace '\\', '/'
+          Rscript -e "install.packages('ANTsRCore', lib = '$ruLibR', repos = 'https://antsx.r-universe.dev', type = 'win.binary', dependencies = FALSE); cat('r-universe ANTsRCore', as.character(packageVersion('ANTsRCore', lib.loc = '$ruLibR')), '\n')"
+
+          $probes = [ordered]@{
+            'load only'           = 'library(ANTsRCore)'
+            'read a valid header' = 'library(ANTsRCore); invisible(AntsImageHeaderInfo(system.file("extdata", "r16slice.jpg", package = "ANTsRCore")))'
+            'header error path'   = 'library(ANTsRCore); f <- tempfile(fileext = ".nii.gz"); writeLines("not an image", f); try(AntsImageHeaderInfo(f))'
+          }
+          $builds = [ordered]@{ 'CI build' = $ciLib; 'r-universe binary' = $ruLib }
+          $summary = @('| ANTsRCore | script | result |', '|---|---|---|')
+          $i = 0
+          foreach ($b in $builds.Keys) {
+            if (-not $builds[$b]) { $summary += "| $b | (all) | library not found |"; continue }
+            $lib = $builds[$b] -replace '\\', '/'
+            foreach ($name in $probes.Keys) {
+              $i++
+              $script = Join-Path $env:RUNNER_TEMP "probe$i.R"
+              Set-Content -Path $script -Value ".libPaths(c('$lib', .libPaths())); cat('ANTsRCore from', find.package('ANTsRCore'), '\n'); $($probes[$name]); cat('reached the end of the script\n')"
+              $out = Join-Path $env:RUNNER_TEMP "probe$i.out"
+              $err = Join-Path $env:RUNNER_TEMP "probe$i.err"
+              $p = Start-Process -FilePath 'Rscript' -ArgumentList "`"$script`"" -NoNewWindow -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
+              if ($p.WaitForExit(15000)) {
+                $result = "exited, code $($p.ExitCode)"
+              } else {
+                & taskkill /T /F /PID $p.Id | Out-Null
+                $result = 'HUNG: still running after 15s, killed'
+              }
+              Write-Host "::group::$b / $name : $result"
+              Get-Content $out, $err -ErrorAction SilentlyContinue
+              Write-Host '::endgroup::'
+              $summary += "| $b | $name | $result |"
+            }
+          }
+          $summary | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          $summary | ForEach-Object { Write-Host $_ }
 
       # On a Windows build failure, keep the ANTs (antb) CMake build tree and
       # the linker/Makevars files. R CMD check builds in a temporary copy of
