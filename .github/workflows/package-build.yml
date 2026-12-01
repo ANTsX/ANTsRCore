@@ -16,6 +16,9 @@ name: pkg-build
 jobs:
   R-CMD-check:
     runs-on: ${{ matrix.config.os }}
+    # A stalled check (e.g. R not exiting after the tests) fails after 2 hours
+    # instead of GitHub's 6-hour default.
+    timeout-minutes: 120
 
     name: ${{ matrix.config.os }} (${{ matrix.config.r }})
 
@@ -33,7 +36,6 @@ jobs:
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
       R_KEEP_PKG_SOURCE: yes
-      ITKR_RELEASE_ASSET: ITKR-release.zip
 
     steps:
       - uses: actions/checkout@v6
@@ -44,78 +46,21 @@ jobs:
           http-user-agent: ${{ matrix.config.http-user-agent }}
           use-public-rspm: true
 
-      - name: Install ITKR binary
+      # ITKR comes from the ANTsX r-universe (see extra-repositories below).
+      # On Windows, building it from the GitHub source named in Remotes takes
+      # hours, so drop Remotes there and let pak take the r-universe binary.
+      # Linux and macOS keep building ITKR from Remotes.
+      - name: Use the r-universe ITKR binary on Windows
         if: runner.os == 'Windows'
         shell: Rscript {0}
         run: |
-          asset <- Sys.getenv("ITKR_RELEASE_ASSET")
-          url <- sprintf("https://github.com/ANTsX/ITKR/releases/latest/download/%s", asset)
-          dest <- file.path(tempdir(), "ITKR_0.6.0.2.zip")
-          unpack <- file.path(tempdir(), "ITKR")
-
-          unlink(unpack, recursive = TRUE, force = TRUE)
-          dir.create(unpack, recursive = TRUE, showWarnings = FALSE)
-
-          download.file(url, dest, mode = "wb", quiet = TRUE)
-          print(getOption("unzip"))
-          unzip(dest, exdir = unpack)
-          print("unpack")
-          # print(list.files(unpack, recursive = TRUE))
-
-          desc <- list.files(unpack, pattern = "^DESCRIPTION$", recursive = TRUE, full.names = TRUE)[1]
-          if (is.na(desc) || !nzchar(desc)) {
-            stop(sprintf("Could not find DESCRIPTION inside %s", asset))
-          }
-          print(paste0("desc", desc))
-          
-          get_description_deps <- function(path = "DESCRIPTION",
-                                 fields = c("Depends", "Imports", "LinkingTo"),
-                                 include_r = FALSE) {
-            dcf <- read.dcf(path)
-          
-            deps <- tools:::.split_dependencies(dcf[1, fields[fields %in% colnames(dcf)]])
-            pkgs <- names(deps)
-          
-            if (!include_r) {
-              pkgs <- setdiff(pkgs, "R")
-            }
-          
-            unique(pkgs)
-          }
-          install.packages(get_description_deps(desc))
-          
-          pkgdir <- dirname(desc)
-          print(paste0("pkgdir is ", pkgdir))
-          print(list.files(pkgdir))
-          ver = read.dcf(desc, "Version")[,1]
-          tdir = getwd()
-          # keep the rebuilt ITKR zip out of the package source tree
-          # (it was being picked up by R CMD build/check)
-          zdir = Sys.getenv("RUNNER_TEMP", tempdir())
-          itkr_source = file.path(zdir, paste0("ITKR_", ver, ".zip"))
-          print(paste0("itkr_source, ", itkr_source))
-          setwd(dirname(pkgdir))
-          zip(itkr_source, files = list.files("ITKR/", recursive = TRUE, full.names = TRUE))
-          setwd(tdir)
-          print(paste0("itkr_source, ", itkr_source))
-          install.packages(itkr_source, repos = NULL, type = "win.binary")
-          print("require")
-          print(requireNamespace("ITKR", quietly = FALSE))
-
-          if (!requireNamespace("ITKR", quietly = TRUE)) {
-            stop("ITKR binary is not installed, refusing to edit DESCRIPTION")
-          }
-
-          desc <- "DESCRIPTION"
-          lines <- readLines(desc, warn = FALSE)
-          rem = grepl("^Remotes:\\s*", lines)
-          itkr_source = normalizePath(itkr_source, winslash = "/")
-          lines[rem] <- sub("ANTsX/ITKR", paste0("ITKR=local::", itkr_source), lines[rem])
-          writeLines(lines, desc)
+          lines <- readLines("DESCRIPTION", warn = FALSE)
+          writeLines(lines[!grepl("^Remotes:", lines)], "DESCRIPTION")
 
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
           extra-packages: any::rcmdcheck
+          extra-repositories: https://antsx.r-universe.dev
           needs: check
 
       - uses: r-lib/actions/check-r-package@v2
