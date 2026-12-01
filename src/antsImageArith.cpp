@@ -1,4 +1,5 @@
 #include <cmath>
+#include <limits>
 #include <algorithm>
 #include <vector>
 #include <string>
@@ -21,6 +22,50 @@
 
     in R: x == (x %% y) + y * ( x %/% y )
 */
+
+/*
+  R's %% and %/% for doubles, ported from myfmod() and myfloor() in R's
+  src/main/arithmetic.c. A plain floor(x / y) gives 3 %/% 0.1 == 30 (R: 29,
+  since 0.1 is slightly more than 1/10) and x - y * floor(x / y) gives
+  3 %% Inf == NaN (R: 3). R's "probable complete loss of accuracy in modulus"
+  warning is omitted: these run in ITK worker threads, where calling R is not
+  allowed.
+*/
+inline double antsr_fmod( double x1, double x2 )
+{
+  if ( x2 == 0.0 )
+    {
+    return std::numeric_limits< double >::quiet_NaN();
+    }
+  if ( std::fabs( x2 ) * std::numeric_limits< double >::epsilon() > 1 &&
+       std::isfinite( x1 ) && std::fabs( x1 ) <= std::fabs( x2 ) )
+    {
+    return ( std::fabs( x1 ) == std::fabs( x2 ) ) ? 0 :
+      ( ( x1 < 0 && x2 > 0 ) || ( x2 < 0 && x1 > 0 ) ) ? x1 + x2 : x1;
+    }
+  const double q = x1 / x2;
+  const long double tmp = static_cast< long double >( x1 ) -
+    std::floor( q ) * static_cast< long double >( x2 );
+  return static_cast< double >( tmp - std::floor( tmp / x2 ) * x2 );
+}
+
+inline double antsr_idiv( double x1, double x2 )
+{
+  const double q = x1 / x2;
+  if ( x2 == 0.0 || std::fabs( q ) * std::numeric_limits< double >::epsilon() > 1 ||
+       !std::isfinite( q ) )
+    {
+    return q;
+    }
+  if ( std::fabs( q ) < 1 )
+    {
+    return ( q < 0 ) ? -1 :
+      ( ( x1 < 0 && x2 > 0 ) || ( x1 > 0 && x2 < 0 ) ) ? -1 : 0;
+    }
+  const long double tmp = static_cast< long double >( x1 ) -
+    std::floor( q ) * static_cast< long double >( x2 );
+  return static_cast< double >( std::floor( q ) + std::floor( tmp / x2 ) );
+}
 
 
 namespace itk
@@ -99,7 +144,8 @@ namespace itk
            ValueType bVal = GetValueType::NthValue(i,B);
 
            ConvertType::SetNthComponent(i, output,
-              static_cast<ValueType>( std::floor( static_cast<double>(aVal) / bVal)));
+              static_cast<ValueType>( antsr_idiv( static_cast<double>(aVal),
+                                                  static_cast<double>(bVal) ) ) );
          }
          return output;
        }
@@ -140,11 +186,8 @@ namespace itk
            ValueType aVal = GetValueType::NthValue(i,A);
            ValueType bVal = GetValueType::NthValue(i,B);
 
-           ValueType val = static_cast<ValueType>( aVal - bVal*std::floor( static_cast<double>(aVal) / bVal ) );
-           if ( (val < 0 ) && ( bVal > 0) )
-           {
-             val = static_cast<ValueType>( val + bVal );
-           }
+           ValueType val = static_cast<ValueType>( antsr_fmod( static_cast<double>(aVal),
+                                                               static_cast<double>(bVal) ) );
 
            ConvertType::SetNthComponent(i, output, val);
 

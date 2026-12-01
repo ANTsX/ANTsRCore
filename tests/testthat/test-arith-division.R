@@ -50,7 +50,7 @@ test_that("fractional numeric operands stay in double (#185)", {
   # 3 %% 0.3 gave about 0.3.
   for (pt in int_types) {
     three <- make_test_image(c(4, 4), 3, pt)
-    for (y in c(0.3, 0.7, 1.1, 2.5)) {
+    for (y in c(0.1, 0.3, 0.7, 1.1, 2.5)) {
       expect_equal(img_values(antsImageArithImageNumeric(three, y, "%/%")), 3 %/% y,
                    info = paste(pt, y))
       # the result is float, so compare at float precision
@@ -63,6 +63,22 @@ test_that("fractional numeric operands stay in double (#185)", {
     expect_equal(img_values(antsImageArithNumericImage(0.9, three, "%%")), 0.9 %% 3,
                  tolerance = 1e-6)
     expect_identical(antsImageArithImageNumeric(three, 0.3, "%%")@pixeltype, "float")
+  }
+})
+
+test_that("%% and %/% match R's algorithm, not floor(x / y) (#185)", {
+  # floor(3 / 0.1) is 30, but 0.1 is slightly more than 1/10, so R gives 29
+  # and a remainder of about 0.1; and 3 - Inf * floor(3 / Inf) is NaN.
+  for (pt in c(int_types, "float", "double")) {
+    three <- make_test_image(c(4, 4), 3, pt)
+    expect_identical(img_values(antsImageArithImageNumeric(three, 0.1, "%/%")), 29, info = pt)
+    expect_equal(img_values(antsImageArithImageNumeric(three, 0.1, "%%")), 3 %% 0.1,
+                 tolerance = 1e-6, info = pt)
+    expect_identical(img_values(antsImageArithImageNumeric(three, Inf, "%%")), 3, info = pt)
+    expect_identical(img_values(antsImageArithImageNumeric(three, -Inf, "%%")), -Inf, info = pt)
+    expect_identical(img_values(antsImageArithImageNumeric(three, Inf, "%/%")), 0, info = pt)
+    expect_identical(img_values(antsImageArithNumericImage(-1, three, "%%")), 2, info = pt)
+    expect_identical(img_values(antsImageArithNumericImage(-1, three, "%/%")), -1, info = pt)
   }
 })
 
