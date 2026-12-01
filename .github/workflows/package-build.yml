@@ -16,9 +16,9 @@ name: pkg-build
 jobs:
   R-CMD-check:
     runs-on: ${{ matrix.config.os }}
-    # A stalled check (e.g. R not exiting after the tests) fails after 2 hours
-    # instead of GitHub's 6-hour default.
-    timeout-minutes: 120
+    # A stalled check (e.g. R not exiting after the tests) fails after 3 hours
+    # on Windows and 2 hours elsewhere, instead of GitHub's 6-hour default.
+    timeout-minutes: ${{ matrix.config.os == 'windows-latest' && 180 || 120 }}
 
     name: ${{ matrix.config.os }} (${{ matrix.config.r }})
 
@@ -65,8 +65,8 @@ jobs:
 
       - uses: r-lib/actions/check-r-package@v2
         # Stop a stalled check early enough for the Windows exit diagnostic
-        # below to run inside the job's 120 minutes.
-        timeout-minutes: 95
+        # below to run inside the job's time limit.
+        timeout-minutes: ${{ runner.os == 'Windows' && 165 || 110 }}
         with:
           upload-snapshots: true
           build_args: 'c("--no-manual","--compact-vignettes=gs+qpdf")'
