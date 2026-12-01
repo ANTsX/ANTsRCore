@@ -10,7 +10,7 @@ AntsRegistration(r_args)
 \item{r_args}{Command-line style character vector or list of arguments passed to \code{AntsRegistration}, matching the corresponding ANTs command interface.}
 }
 \value{
-Return value from the underlying C++ routine.
+The exit code of the ANTs routine: \code{0} on success. A failure (a non-zero exit code or an exception) is an R error that includes the last lines the routine printed. A call with no arguments only prints the usage and returns \code{1}.
 }
 \description{
 Low-level Rcpp entry point for the ANTsRCore C++ routine \code{AntsRegistration}.
