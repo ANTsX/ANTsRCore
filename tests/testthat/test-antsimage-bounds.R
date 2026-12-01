@@ -103,6 +103,23 @@ test_that("GetNeighborhoodMatrix uses mask > 0 in every mode (#189)", {
   expect_equal(as.vector(gradient$values), 1:4)
 })
 
+test_that("neighborhood radii must be finite, whole and not too large (#189)", {
+  img <- seq_image(c(5, 5))
+  mask <- make_test_image(c(5, 5), 1)
+  for (r in list(c(-1, 1), c(1.5, 1), c(Inf, 1), c(NA, 1), c(NaN, 1))) {
+    expect_error(antsImage_GetNeighborhoodMatrix(img, mask, r, 0, 0, 0, 0), "radius",
+                 info = deparse(r))
+  }
+  expect_error(antsImage_GetNeighborhoodMatrix(img, mask, c(1e6, 1e6), 0, 0, 0, 0),
+               "too large")
+  # Inf passed the old odd-size check, since Inf == floor(Inf)
+  expect_error(antsImage_GetNeighborhood(img, c(3, 3), 1, c(Inf, 1), 0), "radius")
+  expect_error(antsImage_GetNeighborhood(img, c(3, 3), 1, c(1e6, 1e6), 0), "too large")
+  # valid radii still work
+  expect_identical(dim(antsImage_GetNeighborhoodMatrix(img, mask, c(1, 0), 0, 0, 0, 0)),
+                   c(3L, 25L))
+})
+
 test_that("GetNeighborhood rejects even or mis-sized kernels (#189)", {
   img <- make_test_image(c(20, 20), 1)
   expect_error(

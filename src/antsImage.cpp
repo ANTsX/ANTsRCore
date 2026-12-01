@@ -1,5 +1,6 @@
 
 #include <cmath>
+#include <limits>
 #include <algorithm>
 #include <vector>
 #include <string>
@@ -1008,6 +1009,31 @@ catch(...)
 return Rcpp::wrap(NA_REAL); //not reached
 }
 
+/*
+ * Checks a neighborhood radius before it is converted to an ITK size: every
+ * element must be a finite, non-negative whole number, and the neighborhood
+ * of prod(2 * radius + 1) pixels must fit in an R matrix's rows. Returns that
+ * neighborhood size.
+ */
+inline unsigned long antsr_check_radius( const Rcpp::NumericVector & radius )
+{
+  double size = 1;
+  for ( R_xlen_t i = 0; i < radius.size(); i++ )
+    {
+    if ( !std::isfinite( radius[i] ) || radius[i] < 0 ||
+         radius[i] != std::floor( radius[i] ) )
+      {
+      Rcpp::stop( "radius must be finite, non-negative whole numbers" );
+      }
+    size *= 1 + 2 * radius[i];
+    if ( size > static_cast< double >( std::numeric_limits< int >::max() ) )
+      {
+      Rcpp::stop( "radius is too large: the neighborhood has more than 2^31 - 1 pixels" );
+      }
+    }
+  return static_cast< unsigned long >( size );
+}
+
 template< class PixelType , unsigned int Dimension >
 SEXP antsImage_GetNeighborhoodMatrix( typename itk::Image< PixelType , Dimension >::Pointer image ,
                                       typename itk::Image< double , Dimension >::Pointer mask,
@@ -1353,6 +1379,7 @@ try
     // Rcpp::Rcout << "Radius must have same dimension as image" << std::endl ;
     //return Rcpp::wrap( NA_REAL );
     }
+  antsr_check_radius( radius );
 
   if ( pixeltype == "double")
     {
@@ -1624,15 +1651,15 @@ try
   // Every kernel element is used as an offset into a neighborhood of
   // prod(2 * radius + 1) pixels, so the kernel must have exactly that many
   // elements; an even kernel size gives a fractional radius.
-  unsigned long maxSize = 1;
   for ( unsigned int i=0; i<dimension; i++ )
     {
-    if ( ( radius[i] < 0 ) || ( radius[i] != std::floor( radius[i] ) ) )
+    if ( std::isfinite( radius[i] ) &&
+         ( ( radius[i] < 0 ) || ( radius[i] != std::floor( radius[i] ) ) ) )
       {
       Rcpp::stop( "kernel must have an odd size in every dimension" );
       }
-    maxSize *= ( 1 + 2*radius[i] );
     }
+  const unsigned long maxSize = antsr_check_radius( radius );
   if ( static_cast< unsigned long >( kernel.size() ) != maxSize )
     {
     Rcpp::stop( "kernel must have prod(2 * radius + 1) elements" );
