@@ -31,7 +31,7 @@ try
   }
   if ( !imageIO->CanReadFile(fname.c_str()) )
   {
-    Rcpp::stop("Can't read this file format");
+    Rcpp::stop("cannot read image header (unsupported format): " + fname);
   }
 
   imageIO->SetFileName(fname);
@@ -117,11 +117,7 @@ try
 }
 catch( itk::ExceptionObject & err )
 {
-  Rcpp::Rcout << "ExceptionObject caught !" << std::endl;
-  Rcpp::Rcout << err << std::endl;
-
-  // Since the goal of the example is to catch the exception,
-  // we declare this a success.
-  Rcpp::stop("ITK exception caught");
+  // a file ITK recognizes but cannot parse (e.g. a corrupt NRRD header)
+  Rcpp::stop(std::string("cannot read image header: ") + err.GetDescription());
   return Rcpp::wrap( NA_REAL ) ;
 }
