@@ -345,11 +345,13 @@ namespace itk
 /*
   Integer division, as R does it: `/`, `%%` and `%/%` on an integer
   ("unsigned int" / "unsigned char") image are computed in double, as R
-  promotes integers to double. Computing them in the integer type truncates
-  (5 / 2 == 2) and, for a zero divisor, raises SIGFPE and kills R. Double
-  (not float) keeps every unsigned int value exact (float is exact only up
-  to 2^24) and keeps a fractional R operand such as 0.3 in double, so
-  3 %/% 0.3 is 10 as in R rather than 9.
+  promotes integers to double, and the result is returned as a float image
+  (or a double image when the other operand is a double image). Computing
+  them in the integer type truncates (5 / 2 == 2) and, for a zero divisor,
+  raises SIGFPE and kills R. Casting the inputs to float instead would round
+  unsigned int values above 2^24 and fractional R operands such as 0.3 before
+  the calculation (3 %/% 0.3 gave 9, not 10); computing in double and
+  rounding only the result avoids both.
 */
 inline bool antsr_is_division_operator( const std::string & op )
 {
@@ -392,6 +394,54 @@ SEXP antsr_cast_to_double( SEXP r_antsimage, unsigned int dimension, bool isVect
 
 // Returns r_antsimage as a double image when r_operator is a division operator
 // and the image is integer-typed; otherwise returns r_antsimage unchanged.
+template< class PixelType >
+SEXP antsr_cast_to_float( SEXP r_antsimage, unsigned int dimension, bool isVector )
+{
+  if ( dimension == 2 )
+    {
+    return isVector ?
+      antsr_cast_image< itk::VectorImage< PixelType, 2 >, itk::VectorImage< float, 2 > >( r_antsimage ) :
+      antsr_cast_image< itk::Image< PixelType, 2 >, itk::Image< float, 2 > >( r_antsimage );
+    }
+  if ( dimension == 3 )
+    {
+    return isVector ?
+      antsr_cast_image< itk::VectorImage< PixelType, 3 >, itk::VectorImage< float, 3 > >( r_antsimage ) :
+      antsr_cast_image< itk::Image< PixelType, 3 >, itk::Image< float, 3 > >( r_antsimage );
+    }
+  if ( dimension == 4 )
+    {
+    return isVector ?
+      antsr_cast_image< itk::VectorImage< PixelType, 4 >, itk::VectorImage< float, 4 > >( r_antsimage ) :
+      antsr_cast_image< itk::Image< PixelType, 4 >, itk::Image< float, 4 > >( r_antsimage );
+    }
+  Rcpp::stop( "Unsupported Dimension" );
+}
+
+inline bool antsr_is_double_image( SEXP r_antsimage )
+{
+  if ( !Rf_isS4( r_antsimage ) )
+    {
+    return false;
+    }
+  Rcpp::S4 antsimage( r_antsimage );
+  return Rcpp::as< std::string >( antsimage.slot( "pixeltype" ) ) == "double";
+}
+
+// Returns the double result of a promoted division as a float image. Results
+// that are not double images (e.g. NA for an error) are returned unchanged.
+inline SEXP antsr_division_result_to_float( SEXP r_result )
+{
+  if ( !antsr_is_double_image( r_result ) )
+    {
+    return r_result;
+    }
+  Rcpp::S4 result( r_result );
+  unsigned int dimension = Rcpp::as< int >( result.slot( "dimension" ) );
+  bool isVector = Rcpp::as< bool >( result.slot( "isVector" ) );
+  return antsr_cast_to_float< double >( r_result, dimension, isVector );
+}
+
 inline SEXP antsr_promote_for_division( SEXP r_antsimage, SEXP r_operator )
 {
   if ( !antsr_is_division_operator( Rcpp::as< std::string >( r_operator ) ) )
@@ -571,7 +621,8 @@ try
   Rcpp::RObject promoted( antsr_promote_for_division( r_antsimage, r_operator ) );
   if ( promoted != r_antsimage )
     {
-    return antsImageArithImageNumeric( promoted, r_numeric, r_operator );
+    return antsr_division_result_to_float(
+      antsImageArithImageNumeric( promoted, r_numeric, r_operator ) );
     }
 
   Rcpp::S4 antsimage( r_antsimage ) ;
@@ -893,7 +944,8 @@ try
   Rcpp::RObject promoted( antsr_promote_for_division( r_antsimage, r_operator ) );
   if ( promoted != r_antsimage )
     {
-    return antsImageArithNumericImage( r_numeric, promoted, r_operator );
+    return antsr_division_result_to_float(
+      antsImageArithNumericImage( r_numeric, promoted, r_operator ) );
     }
 
   Rcpp::S4 antsimage( r_antsimage ) ;
@@ -1196,7 +1248,13 @@ try
   Rcpp::RObject promoted2( antsr_promote_for_division( r_antsimage2, r_operator ) );
   if ( ( promoted1 != r_antsimage1 ) || ( promoted2 != r_antsimage2 ) )
     {
-    return antsImageArithImageImage( promoted1, promoted2, r_operator );
+    // Keep a double result when either input was a double image.
+    Rcpp::RObject result( antsImageArithImageImage( promoted1, promoted2, r_operator ) );
+    if ( antsr_is_double_image( r_antsimage1 ) || antsr_is_double_image( r_antsimage2 ) )
+      {
+      return result;
+      }
+    return antsr_division_result_to_float( result );
     }
 
 
