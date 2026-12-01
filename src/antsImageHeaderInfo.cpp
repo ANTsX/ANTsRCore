@@ -23,6 +23,12 @@ try
       itk::ImageIOFactory::CreateImageIO(
           fname.c_str(), itk::ImageIOFactory::ReadMode);
 
+  // CreateImageIO() returns a null pointer when no ImageIO can read the
+  // file (unknown format or corrupt header); dereferencing it crashed R
+  if ( imageIO.IsNull() )
+  {
+    Rcpp::stop("cannot read image header: " + fname);
+  }
   if ( !imageIO->CanReadFile(fname.c_str()) )
   {
     Rcpp::stop("Can't read this file format");
