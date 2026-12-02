@@ -69,8 +69,10 @@ SEXP cdjHelper(
     jacobianFilter->SetInput( reader->GetOutput() );
     jacobianFilter->SetCalculateJacobian( true );
     jacobianFilter->SetUseImageSpacing( true );
-    jacobianFilter->SetOrder( 2 );
-    jacobianFilter->SetUseCenteredDifference( true );
+    // Since ANTs 43d5bde the filter always uses order-2 centered differences
+    // (what SetOrder(2) and SetUseCenteredDifference(true) selected before)
+    // and no longer has those setters; ANTs' CreateJacobianDeterminantImage
+    // dropped the same two calls.
 
     typedef itk::DeterminantTensorImageFilter<typename JacobianFilterType::OutputImageType, RealType>
       DeterminantFilterType;
