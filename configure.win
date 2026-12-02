@@ -194,6 +194,10 @@ echo "	\$(MAKEBIN) -C antb/ANTS-build -j ${make_jobs} VERBOSE=1" >> Makevars.win
 if [ "${ANTSRCORE_INSTALL_LIBS}" = "true" ]; then
   echo '	$(MAKEBIN) -C antb/ANTS-build install VERBOSE=1' >> Makevars.win
 fi
+# CMake on Windows writes its generated Makefiles and configured sources
+# (ANTsVersionConfig.h, CompilerId sources, factory register headers) with
+# CRLF, and R CMD check flags them. The build is done, so make them LF.
+echo '	find antb -type f \( -name Makefile -o -name "*.h" -o -name "*.hpp" -o -name "*.c" -o -name "*.cc" -o -name "*.cpp" -o -name "*.cxx" \) -exec sed -i "s/\r$$//" {} +' >> Makevars.win
 echo "	rm -rf ${R_PACKAGE_DIR}/libs/bin" >> Makevars.win
 echo '	cd ../../' >> Makevars.win
 
@@ -213,8 +217,12 @@ if [ -z "${git_exe}" ]; then
     str="${str}\", local_path = \"./ants\")"
     "${rscript}" -e "${str}"
 else
-    # keep LF endings in the ANTs checkout even if the runner has autocrlf=true
-    git -c core.autocrlf=false -c core.eol=lf clone "$antsgit" ants
+    # Keep LF endings in the ANTs checkout even if the runner has
+    # autocrlf=true. "git clone -c" stores the setting in ants/.git/config,
+    # so the checkout/pull below use it too; "git -c ... clone" only covered
+    # the clone itself, and "git checkout $antstag" then rewrote every file
+    # that differs from master with CRLF.
+    git clone -c core.autocrlf=false -c core.eol=lf "$antsgit" ants
 fi
 
 # mkdir -p ../data
