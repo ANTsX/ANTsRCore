@@ -43,6 +43,16 @@
   instead of "Exception caught." (#221). `tools/patch_ants.R` applies this
   stopgap to the ANTs sources at configure time until `antstag` includes
   ANTsX/ANTs#2084.
+* Windows: R no longer hangs on exit after ANTsRCore has run an ITK filter
+  (#232). ITK is linked statically into `ANTsRCore.dll`, and its thread
+  pool waited at exit for worker threads that Windows had already
+  terminated; `R CMD check` stalled after the tests until it timed out.
+  ANTsRCore now uses ITK's Platform threader on Windows, which starts and
+  joins its threads within each filter call, so no pool threads outlive a
+  call, also when the package is unloaded mid-session.
+* Windows: the ANTs sources and the files CMake generates keep LF line
+  endings, so `R CMD check` no longer reports CR/CRLF in sources, headers
+  and Makefiles (#232).
 
 # ANTsRCore 0.8.6
 
