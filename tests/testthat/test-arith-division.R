@@ -82,6 +82,30 @@ test_that("%% and %/% match R's algorithm, not floor(x / y) (#185)", {
   }
 })
 
+test_that("%% keeps a tiny remainder of opposite sign to the divisor (#185)", {
+  # The exact residual 1 - 2^-54 rounds to 1 as a double; correcting from
+  # that rounded value would take off a whole period and give 0. R with
+  # 80-bit long double gives 1 and -1.
+  tiny <- 2^-54
+  for (pt in c(int_types, "float", "double")) {
+    one <- make_test_image(c(4, 4), 1, pt)
+    expect_identical(img_values(antsImageArithNumericImage(-tiny, one, "%%")), 1, info = pt)
+    expect_identical(img_values(antsImageArithNumericImage(-tiny, one, "%/%")), -1, info = pt)
+  }
+  for (pt in c("float", "double")) {
+    neg <- make_test_image(c(4, 4), -tiny, pt)
+    pos <- make_test_image(c(4, 4), tiny, pt)
+    expect_identical(img_values(antsImageArithImageNumeric(neg, 1, "%%")), 1, info = pt)
+    expect_identical(img_values(antsImageArithImageNumeric(neg, 1, "%/%")), -1, info = pt)
+    expect_identical(img_values(antsImageArithImageNumeric(pos, -1, "%%")), -1, info = pt)
+    expect_identical(img_values(antsImageArithImageNumeric(pos, -1, "%/%")), -1, info = pt)
+    minus_one <- make_test_image(c(4, 4), -1, pt)
+    expect_identical(img_values(antsImageArithNumericImage(tiny, minus_one, "%%")), -1, info = pt)
+    expect_identical(img_values(antsImageArithImageImage(neg, make_test_image(c(4, 4), 1, pt), "%%")),
+                     1, info = pt)
+  }
+})
+
 test_that("unsigned int values above 2^24 are not rounded (#185)", {
   big <- 2^24 + 1
   # make_test_image builds via float, which cannot hold 2^24 + 1
