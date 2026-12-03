@@ -54,6 +54,27 @@ inline void antsr_residual( double x1, double x2, double f, double & hi, double 
   lo = se - pe;
 }
 
+/* The residual of x1 - f * x2, as hi + lo, in units of s: when f * x2
+   overflows although x1, x2 and f are finite, it is computed from x1 / 2 and
+   x2 / 2 and s is 2. The product is then at most about |x1| + |x2|, so it
+   fits after halving, and both operands are huge (|x1| near DBL_MAX, |x2|
+   at least about 1/2), so halving them is exact. Without this,
+   -1.7e308 %% 1e308 gave NaN (R: 3e307) and %/% gave Inf (R: -2). */
+inline void antsr_residual_scaled( double & x1, double & x2, double f,
+                                   double & hi, double & lo, double & s )
+{
+  s = 1;
+  antsr_residual( x1, x2, f, hi, lo );
+  if ( !std::isfinite( hi ) && std::isfinite( x1 ) && std::isfinite( x2 ) &&
+       std::isfinite( f ) )
+    {
+    s = 2;
+    x1 *= 0.5;
+    x2 *= 0.5;
+    antsr_residual( x1, x2, f, hi, lo );
+    }
+}
+
 /* floor( ( hi + lo ) / x2 ) as k, and hi + lo - k * x2 as the returned
    remainder. k from hi alone can be off by one when lo flips the sign of the
    remainder or carries it to a full period, so it is corrected from the
@@ -90,13 +111,13 @@ inline double antsr_fmod( double x1, double x2 )
       ( ( x1 < 0 && x2 > 0 ) || ( x2 < 0 && x1 > 0 ) ) ? x1 + x2 : x1;
     }
   const double q = x1 / x2;
-  double hi, lo, k;
-  antsr_residual( x1, x2, std::floor( q ), hi, lo );
+  double hi, lo, k, s;
+  antsr_residual_scaled( x1, x2, std::floor( q ), hi, lo, s );
   if ( !std::isfinite( hi ) )
     {
     return hi - std::floor( hi / x2 ) * x2;
     }
-  return antsr_mod_step( hi, lo, x2, k );
+  return s * antsr_mod_step( hi, lo, x2, k );
 }
 
 inline double antsr_idiv( double x1, double x2 )
@@ -112,8 +133,8 @@ inline double antsr_idiv( double x1, double x2 )
     return ( q < 0 ) ? -1 :
       ( ( x1 < 0 && x2 > 0 ) || ( x1 > 0 && x2 < 0 ) ) ? -1 : 0;
     }
-  double hi, lo, k;
-  antsr_residual( x1, x2, std::floor( q ), hi, lo );
+  double hi, lo, k, s;
+  antsr_residual_scaled( x1, x2, std::floor( q ), hi, lo, s );
   if ( !std::isfinite( hi ) )
     {
     return std::floor( q ) + std::floor( hi / x2 );
