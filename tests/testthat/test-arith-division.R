@@ -82,6 +82,58 @@ test_that("%% and %/% match R's algorithm, not floor(x / y) (#185)", {
   }
 })
 
+test_that("%% keeps a tiny remainder of opposite sign to the divisor (#185)", {
+  # The exact residual 1 - 2^-54 rounds to 1 as a double; correcting from
+  # that rounded value would take off a whole period and give 0. R with
+  # 80-bit long double gives 1 and -1.
+  tiny <- 2^-54
+  for (pt in c(int_types, "float", "double")) {
+    one <- make_test_image(c(4, 4), 1, pt)
+    expect_identical(img_values(antsImageArithNumericImage(-tiny, one, "%%")), 1, info = pt)
+    expect_identical(img_values(antsImageArithNumericImage(-tiny, one, "%/%")), -1, info = pt)
+  }
+  for (pt in c("float", "double")) {
+    neg <- make_test_image(c(4, 4), -tiny, pt)
+    pos <- make_test_image(c(4, 4), tiny, pt)
+    expect_identical(img_values(antsImageArithImageNumeric(neg, 1, "%%")), 1, info = pt)
+    expect_identical(img_values(antsImageArithImageNumeric(neg, 1, "%/%")), -1, info = pt)
+    expect_identical(img_values(antsImageArithImageNumeric(pos, -1, "%%")), -1, info = pt)
+    expect_identical(img_values(antsImageArithImageNumeric(pos, -1, "%/%")), -1, info = pt)
+    minus_one <- make_test_image(c(4, 4), -1, pt)
+    expect_identical(img_values(antsImageArithNumericImage(tiny, minus_one, "%%")), -1, info = pt)
+    expect_identical(img_values(antsImageArithImageImage(neg, make_test_image(c(4, 4), 1, pt), "%%")),
+                     1, info = pt)
+  }
+})
+
+test_that("%% and %/% on huge finite doubles do not overflow (#185)", {
+  # floor(x / y) * y overflows double for these, although both results are
+  # representable: R gives 3e307 and -2, not NaN and Inf.
+  # make_test_image builds via float, which cannot hold 1.7e308
+  double_image <- function(value) {
+    antsImage_asantsImage(array(value, c(4, 4)), "double", c(1, 1), c(0, 0), diag(2), FALSE)
+  }
+  cases <- list(c(-1.7e308, 1e308), c(1.7e308, -1e308), c(-1.7e308, -1e308), c(1.7e308, 1e308))
+  for (xy in cases) {
+    x <- xy[1]
+    y <- xy[2]
+    info <- paste(x, y)
+    xi <- double_image(x)
+    yi <- double_image(y)
+    for (res in list(antsImageArithImageNumeric(xi, y, "%%"),
+                     antsImageArithNumericImage(x, yi, "%%"),
+                     antsImageArithImageImage(xi, yi, "%%"))) {
+      expect_identical(res@pixeltype, "double", info = info)
+      expect_identical(img_values(res), x %% y, info = info)
+    }
+    for (res in list(antsImageArithImageNumeric(xi, y, "%/%"),
+                     antsImageArithNumericImage(x, yi, "%/%"),
+                     antsImageArithImageImage(xi, yi, "%/%"))) {
+      expect_identical(img_values(res), x %/% y, info = info)
+    }
+  }
+})
+
 test_that("unsigned int values above 2^24 are not rounded (#185)", {
   big <- 2^24 + 1
   # make_test_image builds via float, which cannot hold 2^24 + 1
