@@ -30,6 +30,14 @@
   3 %% Inf == NaN (R: 3). R's "probable complete loss of accuracy in modulus"
   warning is omitted: these run in ITK worker threads, where calling R is not
   allowed.
+
+  R does the correction x1 - floor(q) * x2 in long double. On Windows x86_64
+  that is x87 80-bit, whose precision is a per-thread setting: the main thread
+  has 64-bit mantissas but ITK's worker threads get the OS default of 53, so
+  pixels in different regions of one image got different answers
+  (3 %/% 0.1 gave 29 or 30). std::fma computes x1 - floor(q) * x2 with a
+  single rounding, which is at least as exact and the same on every thread
+  and platform.
 */
 inline double antsr_fmod( double x1, double x2 )
 {
@@ -44,9 +52,8 @@ inline double antsr_fmod( double x1, double x2 )
       ( ( x1 < 0 && x2 > 0 ) || ( x2 < 0 && x1 > 0 ) ) ? x1 + x2 : x1;
     }
   const double q = x1 / x2;
-  const long double tmp = static_cast< long double >( x1 ) -
-    std::floor( q ) * static_cast< long double >( x2 );
-  return static_cast< double >( tmp - std::floor( tmp / x2 ) * x2 );
+  const double tmp = std::fma( -std::floor( q ), x2, x1 );
+  return std::fma( -std::floor( tmp / x2 ), x2, tmp );
 }
 
 inline double antsr_idiv( double x1, double x2 )
@@ -62,9 +69,8 @@ inline double antsr_idiv( double x1, double x2 )
     return ( q < 0 ) ? -1 :
       ( ( x1 < 0 && x2 > 0 ) || ( x1 > 0 && x2 < 0 ) ) ? -1 : 0;
     }
-  const long double tmp = static_cast< long double >( x1 ) -
-    std::floor( q ) * static_cast< long double >( x2 );
-  return static_cast< double >( std::floor( q ) + std::floor( tmp / x2 ) );
+  const double tmp = std::fma( -std::floor( q ), x2, x1 );
+  return std::floor( q ) + std::floor( tmp / x2 );
 }
 
 
