@@ -30,8 +30,9 @@ CXX_STD=CXX17
 CC=`rx CMD config CC`
 CXX=`rx CMD config CXX`
 
-# Windows-specific linker flags that the package needs on Rtools.
-ADD_PKG_LIBS="-lws2_32 -lpsapi -lrpcrt4 -lgdi32 -mwindows"
+# Windows-specific linker flags that the package needs on Rtools. powrprof:
+# newer ITK (e.g. 18d89fd6) calls CallNtPowerInformation in KWSys.
+ADD_PKG_LIBS="-lws2_32 -lpsapi -lrpcrt4 -lgdi32 -lpowrprof -mwindows"
 # SSE flags are x86-only; clang for aarch64-w64-mingw32 rejects them.
 r_arch=`rs -e 'cat(R.version$arch)'`
 is_x86=false
