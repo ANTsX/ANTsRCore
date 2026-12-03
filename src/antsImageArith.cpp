@@ -35,10 +35,48 @@
   that is x87 80-bit, whose precision is a per-thread setting: the main thread
   has 64-bit mantissas but ITK's worker threads get the OS default of 53, so
   pixels in different regions of one image got different answers
-  (3 %/% 0.1 gave 29 or 30). std::fma computes x1 - floor(q) * x2 with a
-  single rounding, which is at least as exact and the same on every thread
-  and platform.
+  (3 %/% 0.1 gave 29 or 30). Here the residual is kept exactly, as an
+  unevaluated sum hi + lo of two doubles, so the result is the same on every
+  thread and platform. Rounding it to one double is not enough: for
+  -2^-54 %% 1 the residual 1 - 2^-54 rounds to 1, and the second correction
+  would then remove a whole period and give 0 instead of 1.
 */
+
+/* x1 - f * x2 as hi + lo, exactly (barring overflow): an exact product
+   (fma) and an exact sum (Knuth's TwoSum). */
+inline void antsr_residual( double x1, double x2, double f, double & hi, double & lo )
+{
+  const double p = f * x2;
+  const double pe = std::fma( f, x2, -p ); // f * x2 == p + pe
+  hi = x1 - p;
+  const double bv = hi - x1;
+  const double se = ( x1 - ( hi - bv ) ) + ( -p - bv ); // x1 - p == hi + se
+  lo = se - pe;
+}
+
+/* floor( ( hi + lo ) / x2 ) as k, and hi + lo - k * x2 as the returned
+   remainder. k from hi alone can be off by one when lo flips the sign of the
+   remainder or carries it to a full period, so it is corrected from the
+   remainder. */
+inline double antsr_mod_step( double hi, double lo, double x2, double & k )
+{
+  k = std::floor( hi / x2 );
+  double r = std::fma( -k, x2, hi ) + lo;
+  if ( x2 > 0 ? ( r < 0 ) : ( r > 0 ) )
+    {
+    k -= 1;
+    }
+  else if ( x2 > 0 ? ( r >= x2 ) : ( r <= x2 ) )
+    {
+    k += 1;
+    }
+  else
+    {
+    return r;
+    }
+  return std::fma( -k, x2, hi ) + lo;
+}
+
 inline double antsr_fmod( double x1, double x2 )
 {
   if ( x2 == 0.0 )
@@ -52,8 +90,13 @@ inline double antsr_fmod( double x1, double x2 )
       ( ( x1 < 0 && x2 > 0 ) || ( x2 < 0 && x1 > 0 ) ) ? x1 + x2 : x1;
     }
   const double q = x1 / x2;
-  const double tmp = std::fma( -std::floor( q ), x2, x1 );
-  return std::fma( -std::floor( tmp / x2 ), x2, tmp );
+  double hi, lo, k;
+  antsr_residual( x1, x2, std::floor( q ), hi, lo );
+  if ( !std::isfinite( hi ) )
+    {
+    return hi - std::floor( hi / x2 ) * x2;
+    }
+  return antsr_mod_step( hi, lo, x2, k );
 }
 
 inline double antsr_idiv( double x1, double x2 )
@@ -69,8 +112,14 @@ inline double antsr_idiv( double x1, double x2 )
     return ( q < 0 ) ? -1 :
       ( ( x1 < 0 && x2 > 0 ) || ( x1 > 0 && x2 < 0 ) ) ? -1 : 0;
     }
-  const double tmp = std::fma( -std::floor( q ), x2, x1 );
-  return std::floor( q ) + std::floor( tmp / x2 );
+  double hi, lo, k;
+  antsr_residual( x1, x2, std::floor( q ), hi, lo );
+  if ( !std::isfinite( hi ) )
+    {
+    return std::floor( q ) + std::floor( hi / x2 );
+    }
+  antsr_mod_step( hi, lo, x2, k );
+  return std::floor( q ) + k;
 }
 
 
