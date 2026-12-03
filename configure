@@ -181,7 +181,7 @@ ThresholdImage LabelClustersUniquely SurfaceBasedSmoothing" >> Makevars
 
 # get / set up ANTs code
 antsgit=https://github.com/ANTsX/ANTs.git
-antstag=b53aad349e6767de8e1d99a392f05a82b1bf2373 # 2026-01-19, same as ANTsPy
+antstag=24e85d3b95230d6965d4e234718745f47dc0b8e5 # 2026-11-19, ANTs main
 antsrtag=`git log --pretty=format:'%H' -n 1`
 # ants/.git is removed at the end of configure, so an existing checkout can't
 # be updated in place; re-clone when it wasn't made from the current antstag.
