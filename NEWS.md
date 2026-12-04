@@ -1,3 +1,37 @@
+# ANTsRCore 0.10.0
+
+## Breaking changes
+
+* ANTsRCore now builds ANTs `24e85d3b` (2026-11-19, ANTs main) instead of
+  `516d241` (2025-05-09), and needs ITKR 0.7.0, which builds ITK `18d89fd6`,
+  the ITK that this ANTs pins (#233). ITKR 0.7.0 moves ITK forward from
+  `20edc269` (April 2025).
+* `createJacobianDeterminantImage()` may give slightly different results for
+  warps whose images have a non-identity direction matrix. ANTs `43d5bde`
+  changed how `DeformationFieldGradientTensorImageFilter` handles the
+  direction, and removed `SetOrder()` and `SetUseCenteredDifference()`. It
+  always computes the order-2 centered difference, which ANTsRCore already
+  asked for (#233).
+
+## Bug fixes
+
+* `%%` and `%/%` give the same answer on every pixel on Windows (#235). They
+  computed in `long double`, whose precision on MinGW x86_64 is set per
+  thread, so ITK's worker threads could disagree with the main thread: an
+  image filled with `3` gave both `29` and `30` for `img %/% 0.1`. They now
+  compute in `double` and keep the remainder exact, so tiny remainders are
+  not lost.
+* `%%` and `%/%` no longer return `NaN` or `Inf` for huge finite operands
+  whose result fits in a double, such as `-1.7e308 %% 1e308` (#236).
+
+## Build
+
+* ANTs is built without its TRX tractography apps
+  (`-DUSE_TractographyTRX=OFF`). Newer ANTs builds them by default, and they
+  need an ITK module that ITKR doesn't build (#234).
+* Windows: ANTsRCore links `powrprof`, which ITK `18d89fd6`'s KWSys needs
+  (#237).
+
 # ANTsRCore 0.9.0
 
 ## Breaking changes
