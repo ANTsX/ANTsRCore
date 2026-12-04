@@ -240,9 +240,17 @@ if [ -z "${git_exe}" ]; then
     fi
     "${rscript}" -e "${str}"
 else
-    git checkout master
-    git pull
-    git checkout $antstag
+    # A fresh clone is already up to date. Stop if the requested commit can't
+    # be checked out, rather than building whatever the clone's default
+    # branch is.
+    if ! git checkout -q "${antstag}"; then
+        echo "configure: could not check out ANTs ${antstag}" >&2
+        exit 1
+    fi
+    if [ "`git rev-parse HEAD`" != "`git rev-parse "${antstag}^{commit}"`" ]; then
+        echo "configure: ANTs HEAD is not ${antstag}" >&2
+        exit 1
+    fi
 fi
 
 # The 2D instantiation reads size[3] of a 3D size (-Warray-bounds; out of

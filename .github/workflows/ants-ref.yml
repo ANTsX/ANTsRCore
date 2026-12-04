@@ -1,0 +1,206 @@
+# Build and check ANTsRCore against a different ANTs commit than the
+# `antstag` pinned in configure / configure.win, to see whether moving
+# antstag forward is safe. Optionally also runs ANTsR's tests against the
+# result.
+#
+# Run it from the Actions tab ("Run workflow"), giving ants_ref as one of:
+#   - a branch or tag of ANTsX/ANTs, e.g. main or v2.6.5
+#   - a commit SHA in ANTsX/ANTs, full or abbreviated (at least 7 characters)
+#   - a pull request of ANTsX/ANTs, e.g. #2084 (its head commit, from its fork)
+# Nothing is committed: the antstag change only exists inside the job.
+on:
+  workflow_dispatch:
+    inputs:
+      ants_ref:
+        description: "ANTs branch, tag, commit SHA, or PR (#1234)"
+        required: true
+        default: main
+      windows:
+        description: "Also build on Windows (slow)"
+        type: boolean
+        default: false
+      antsr_tests:
+        description: "Also run ANTsR's tests against the build (Linux)"
+        type: boolean
+        default: true
+  # A pull request that changes this workflow runs it once against ANTs main.
+  pull_request:
+    branches: [main, master]
+    paths:
+      - .github/workflows/ants-ref.yml
+
+name: ants-ref
+
+# The job builds code from the requested ANTs ref (possibly a fork's pull
+# request), so the token is read-only and is only given to the steps that
+# need it: resolving the ref and installing dependencies.
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: ${{ matrix.os }} / ANTs ${{ inputs.ants_ref || 'main' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ matrix.os == 'windows-latest' && 180 || 120 }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON((inputs.windows && '["ubuntu-latest","macos-latest","windows-latest"]') || '["ubuntu-latest","macos-latest"]') }}
+
+    env:
+      R_KEEP_PKG_SOURCE: yes
+      ANTS_REF: ${{ inputs.ants_ref || 'main' }}
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Point antstag at the requested ANTs commit
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          ref="${ANTS_REF#"#"}"
+          repo=https://github.com/ANTsX/ANTs.git
+          if [[ "$ANTS_REF" =~ ^#?[0-9]+$ ]]; then
+            # a pull request: build its head commit from the fork it came from
+            repo=$(gh api "repos/ANTsX/ANTs/pulls/$ref" -q .head.repo.clone_url)
+            sha=$(gh api "repos/ANTsX/ANTs/pulls/$ref" -q .head.sha)
+          elif [[ "$ANTS_REF" =~ ^[0-9a-f]{7,40}$ ]]; then
+            # a full or abbreviated commit SHA: the commits API checks that it
+            # exists in ANTsX/ANTs and expands an abbreviation to the full SHA
+            sha=$(gh api "repos/ANTsX/ANTs/commits/$ANTS_REF" -q .sha) || {
+              echo "::error::no commit '$ANTS_REF' in ANTsX/ANTs"
+              exit 1
+            }
+          else
+            # An annotated tag lists its tag object first and the commit it
+            # points to as ^{}; take the commit. A lightweight tag or a branch
+            # points at the commit directly.
+            sha=$(git ls-remote "$repo" "refs/tags/$ref^{}" | head -1 | cut -f1)
+            if [[ -z "$sha" ]]; then
+              sha=$(git ls-remote "$repo" "refs/tags/$ref" | head -1 | cut -f1)
+            fi
+            if [[ -z "$sha" ]]; then
+              sha=$(git ls-remote "$repo" "refs/heads/$ref" | head -1 | cut -f1)
+            fi
+          fi
+          if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::could not resolve ANTs ref '$ANTS_REF' to a commit"
+            exit 1
+          fi
+          old=$(sed -n 's/^antstag=\([0-9a-f]*\).*/\1/p' configure)
+          for f in configure configure.win; do
+            sed -i.bak -e "s|^antsgit=.*|antsgit=$repo|" \
+                       -e "s|^antstag=.*|antstag=$sha # $ANTS_REF, set by the ants-ref workflow|" "$f"
+            rm -f "$f.bak"
+            grep -n '^ants\(git\|tag\)=' "$f"
+          done
+          {
+            echo "### ANTs: \`$ANTS_REF\`"
+            echo
+            echo "- repository: $repo"
+            echo "- commit: \`$sha\`"
+            echo "- pinned antstag: \`$old\`"
+            if [[ "$repo" == https://github.com/ANTsX/ANTs.git ]]; then
+              echo "- [changes since the pinned antstag](https://github.com/ANTsX/ANTs/compare/$old...$sha)"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: release
+          use-public-rspm: true
+          extra-repositories: https://antsx.r-universe.dev
+
+      # As in pkg-build: take the r-universe ITKR binary on Windows instead of
+      # building it from the GitHub source named in Remotes.
+      - name: Use the r-universe ITKR binary on Windows
+        if: runner.os == 'Windows'
+        shell: Rscript {0}
+        run: |
+          lines <- readLines("DESCRIPTION", warn = FALSE)
+          writeLines(lines[!grepl("^Remotes:", lines)], "DESCRIPTION")
+
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        env:
+          GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          extra-packages: any::rcmdcheck
+          needs: check
+
+      - uses: r-lib/actions/check-r-package@v2
+        timeout-minutes: ${{ runner.os == 'Windows' && 165 || 110 }}
+        with:
+          build_args: 'c("--no-manual","--compact-vignettes=gs+qpdf")'
+          error-on: '"error"'
+
+      # ANTsR's dependencies are installed in their own step, the only one
+      # after R CMD check that gets the token (pak uses it for GitHub).
+      - name: Install ANTsR's dependencies
+        if: runner.os == 'Linux' && (github.event_name == 'pull_request' || inputs.antsr_tests)
+        shell: Rscript {0}
+        env:
+          GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          src <- file.path(Sys.getenv("RUNNER_TEMP"), "ANTsR")
+          stopifnot(system2("git", c("clone", "--depth", "1", "https://github.com/ANTsX/ANTsR.git", src)) == 0)
+          desc <- read.dcf(file.path(src, "DESCRIPTION"))
+          deps_in <- function(fields) {
+            fields <- intersect(fields, colnames(desc))
+            x <- unlist(strsplit(gsub("\\([^)]*\\)", "", desc[1, fields]), ","))
+            x <- trimws(x)
+            setdiff(x[nzchar(x)], c("R", "ANTsRCore", rownames(installed.packages())))
+          }
+          # Hard dependencies must install. Suggested packages are best effort:
+          # ANTsR's tests skip when one is missing.
+          needed <- deps_in(c("Depends", "Imports", "LinkingTo"))
+          if (length(needed)) pak::pkg_install(needed, upgrade = FALSE)
+          for (p in deps_in("Suggests")) {
+            tryCatch(pak::pkg_install(p, upgrade = FALSE),
+              error = function(e) message("could not install suggested package ", p))
+          }
+
+      # Run ANTsR's tests against the ANTsRCore that R CMD check installed.
+      - name: Run ANTsR's tests
+        if: runner.os == 'Linux' && (github.event_name == 'pull_request' || inputs.antsr_tests)
+        shell: Rscript {0}
+        run: |
+          # R CMD check installs into check/ANTsRCore.Rcheck/ANTsRCore; the
+          # unpacked source under 00_pkg_src/ also has a DESCRIPTION, so take
+          # the library path directly and require installed-package metadata.
+          # Fail rather than fall back to some other installed ANTsRCore.
+          lib <- file.path("check", "ANTsRCore.Rcheck")
+          if (!file.exists(file.path(lib, "ANTsRCore", "Meta", "package.rds")))
+            stop("no installed ANTsRCore in ", lib, " from R CMD check")
+          lib <- normalizePath(lib)
+          built <- normalizePath(file.path(lib, "ANTsRCore"))
+          .libPaths(c(lib, .libPaths()))
+          stopifnot(identical(normalizePath(find.package("ANTsRCore")), built))
+          cat("ANTsRCore", format(packageVersion("ANTsRCore")), "from", built, "\n")
+
+          src <- file.path(Sys.getenv("RUNNER_TEMP"), "ANTsR")
+          stopifnot(system2(file.path(R.home("bin"), "R"),
+            c("CMD", "INSTALL", "--no-test-load", src),
+            env = paste0("R_LIBS=", paste(.libPaths(), collapse = ":"))) == 0)
+
+          library(testthat)
+          library(ANTsR)
+          stopifnot(identical(normalizePath(getNamespaceInfo("ANTsRCore", "path")), built))
+          res <- as.data.frame(test_dir(file.path(src, "tests", "testthat"),
+            reporter = "summary", stop_on_failure = FALSE, load_package = "none"))
+          bad <- res[res$failed > 0 | res$error, c("file", "test")]
+          summary_lines <- c(
+            "### ANTsR tests",
+            "",
+            sprintf("%d tests, %d failed, %d errors, %d skipped",
+              nrow(res), sum(res$failed > 0), sum(res$error), sum(res$skipped)),
+            if (nrow(bad)) c("", "| file | test |", "|---|---|",
+              sprintf("| %s | %s |", bad$file, gsub("|", "\\|", bad$test, fixed = TRUE)))
+          )
+          cat(summary_lines, sep = "\n", file = Sys.getenv("GITHUB_STEP_SUMMARY"), append = TRUE)
+          cat(summary_lines, sep = "\n")
+          if (nrow(bad)) stop(nrow(bad), " ANTsR test(s) failed")
