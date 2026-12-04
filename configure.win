@@ -209,7 +209,7 @@ echo '	cd ../../' >> Makevars.win
 # Keep the same upstream ANTs pin as configure; only the Windows fetch/build
 # mechanics differ here.
 antsgit=https://github.com/ANTsX/ANTs.git
-antstag=516d24180390dd3bb18c6a507bc1651b5a183b85 # 2025-05-09 PPD in aat
+antstag=24e85d3b95230d6965d4e234718745f47dc0b8e5 # 2026-11-19, ANTs main
 
 if [ -z "${git_exe}" ]; then
     "${rscript}" -e 'if (!requireNamespace("git2r")) install.packages("git2r")'
