@@ -26,7 +26,6 @@ test_that("& and | on integer images are logical, not bitwise (#194)", {
 })
 
 test_that("comparing integer images to a numeric does not truncate it (#195)", {
-  skip_known_bug(195)
   img <- make_test_image(c(4, 4), 2, "unsigned char")
   expect_equal(img_values(antsImageComparisonImageNumeric(img, 2.5, "<")), 1)
   expect_equal(img_values(antsImageComparisonImageNumeric(img, 2.5, "==")), 0)
