@@ -2,122 +2,107 @@
 #include <algorithm>
 #include <vector>
 #include <string>
+#include <type_traits>
 #include <RcppANTsR.h>
 #include "itkImage.h"
 #include "itkVectorImage.h"
-#include "itkBinaryThresholdImageFilter.h"
+#include "itkUnaryFunctorImageFilter.h"
 #include "itkBinaryFunctorImageFilter.h"
 #include "itkLogicOpsFunctors.h"
+
+namespace
+{
+/*
+  Compares a pixel with a numeric. On integer images the numeric is kept as
+  a double and the comparison is done in double: converting it to the pixel
+  type first truncated it (2 < 2.5 was FALSE, 2 == 2.5 was TRUE) and cast
+  negative numbers to unsigned (#195). Float and double images compare in
+  their own type, so a float pixel still equals the numeric it was set from
+  (img == 0.1 on a float image filled with 0.1).
+
+  NaN pixels compare FALSE for every operator except !=, as in
+  antsImageComparisonImageImage. The BinaryThresholdImageFilter used before
+  put NaN outside every threshold, so NaN < x and NaN > x were both TRUE.
+*/
+template< class TInput, class TCompare >
+class ANTsR_CompareToNumeric
+{
+public:
+  enum OperatorType { EQ, NE, LE, GE, LT, GT };
+
+  ANTsR_CompareToNumeric() : m_Operator( EQ ), m_Value( 0 ) {}
+  ANTsR_CompareToNumeric( OperatorType op, TCompare value ) :
+    m_Operator( op ), m_Value( value ) {}
+
+  bool operator==( const ANTsR_CompareToNumeric & other ) const
+  {
+    return ( m_Operator == other.m_Operator ) && ( m_Value == other.m_Value );
+  }
+
+  bool operator!=( const ANTsR_CompareToNumeric & other ) const
+  {
+    return !( *this == other );
+  }
+
+  inline unsigned char operator()( const TInput & A ) const
+  {
+    const TCompare a = static_cast< TCompare >( A );
+    switch ( m_Operator )
+      {
+      case EQ: return a == m_Value;
+      case NE: return a != m_Value;
+      case LE: return a <= m_Value;
+      case GE: return a >= m_Value;
+      case LT: return a < m_Value;
+      case GT: return a > m_Value;
+      }
+    return 0;
+  }
+
+private:
+  OperatorType m_Operator;
+  TCompare     m_Value;
+};
+}
 
 template< class PixelType , unsigned int Dimension >
 SEXP antsImageComparisonImageNumeric( typename itk::Image< PixelType , Dimension >::Pointer image, SEXP r_numeric, SEXP r_operator )
 {
-  //Rcpp::Rcout << "antsImageComparisonImageNumeric " << Rcpp::as< std::string >( r_operator ) << " "
-  //  <<  Rcpp::as<PixelType>( r_numeric ) << std::endl;
-
   typedef itk::Image< PixelType , Dimension > ImageType;
+  typedef itk::Image< unsigned char, Dimension > OutputImageType;
+  typedef typename std::conditional< std::is_integral< PixelType >::value,
+                                     double, PixelType >::type CompareType;
+  typedef ANTsR_CompareToNumeric< PixelType, CompareType > FunctorType;
 
   if( !image.IsNotNull() ) {
     return Rcpp::wrap(NA_REAL);
   }
 
-  PixelType numeric = Rcpp::as<PixelType>( r_numeric );
-
-  if ( Rcpp::as< std::string >( r_operator ) == "==" )
-  {
-    typedef itk::Image< unsigned char, Dimension > OutputImageType;
-
-    typedef itk::BinaryThresholdImageFilter<ImageType, OutputImageType> FilterType;
-    typename FilterType::Pointer filter = FilterType::New();
-    filter->SetInput( image );
-    filter->SetLowerThreshold( numeric );
-    filter->SetUpperThreshold( numeric );
-    filter->SetInsideValue(1);
-    filter->SetOutsideValue(0);
-    filter->Update();
-    typename OutputImageType::Pointer outImage = filter->GetOutput();
-
-    return Rcpp::wrap(outImage);
-  }
-  else if ( Rcpp::as< std::string >( r_operator ) == "!=" )
-  {
-    typedef itk::Image< unsigned char, Dimension > OutputImageType;
-
-    typedef itk::BinaryThresholdImageFilter<ImageType, OutputImageType> FilterType;
-    typename FilterType::Pointer filter = FilterType::New();
-    filter->SetInput( image );
-    filter->SetLowerThreshold( numeric );
-    filter->SetUpperThreshold( numeric );
-    filter->SetInsideValue(0);
-    filter->SetOutsideValue(1);
-    filter->Update();
-    typename OutputImageType::Pointer outImage = filter->GetOutput();
-
-    return Rcpp::wrap(outImage);
-  }
-  else if ( Rcpp::as< std::string >( r_operator ) == "<=" )
+  const std::string op = Rcpp::as< std::string >( r_operator );
+  typename FunctorType::OperatorType opType;
+  if ( op == "==" )      opType = FunctorType::EQ;
+  else if ( op == "!=" ) opType = FunctorType::NE;
+  else if ( op == "<=" ) opType = FunctorType::LE;
+  else if ( op == ">=" ) opType = FunctorType::GE;
+  else if ( op == "<" )  opType = FunctorType::LT;
+  else if ( op == ">" )  opType = FunctorType::GT;
+  else
     {
-      typedef itk::Image< unsigned char, Dimension > OutputImageType;
-
-      typedef itk::BinaryThresholdImageFilter<ImageType, OutputImageType> FilterType;
-      typename FilterType::Pointer filter = FilterType::New();
-      filter->SetInput( image );
-      filter->SetUpperThreshold( numeric );
-      filter->SetInsideValue(1);
-      filter->SetOutsideValue(0);
-      filter->Update();
-      typename OutputImageType::Pointer outImage = filter->GetOutput();
-
-      return Rcpp::wrap(outImage);
-    }
-  else if ( Rcpp::as< std::string >( r_operator ) == ">=" )
-    {
-      typedef itk::Image< unsigned char, Dimension > OutputImageType;
-
-      typedef itk::BinaryThresholdImageFilter<ImageType, OutputImageType> FilterType;
-      typename FilterType::Pointer filter = FilterType::New();
-      filter->SetInput( image );
-      filter->SetLowerThreshold( numeric );
-      filter->SetInsideValue(1);
-      filter->SetOutsideValue(0);
-      filter->Update();
-      typename OutputImageType::Pointer outImage = filter->GetOutput();
-
-      return Rcpp::wrap(outImage);
-    }
-  else if ( Rcpp::as< std::string >( r_operator ) == "<" )
-    {
-      typedef itk::Image< unsigned char, Dimension > OutputImageType;
-
-      typedef itk::BinaryThresholdImageFilter<ImageType, OutputImageType> FilterType;
-      typename FilterType::Pointer filter = FilterType::New();
-      filter->SetInput( image );
-      filter->SetLowerThreshold( numeric );
-      filter->SetInsideValue(0);
-      filter->SetOutsideValue(1);
-      filter->Update();
-      typename OutputImageType::Pointer outImage = filter->GetOutput();
-
-      return Rcpp::wrap(outImage);
-    }
-  else if ( Rcpp::as< std::string >( r_operator ) == ">" )
-    {
-      typedef itk::Image< unsigned char, Dimension > OutputImageType;
-
-      typedef itk::BinaryThresholdImageFilter<ImageType, OutputImageType> FilterType;
-      typename FilterType::Pointer filter = FilterType::New();
-      filter->SetInput( image );
-      filter->SetUpperThreshold( numeric );
-      filter->SetInsideValue(0);
-      filter->SetOutsideValue(1);
-      filter->Update();
-      typename OutputImageType::Pointer outImage = filter->GetOutput();
-
-      return Rcpp::wrap(outImage);
+    Rcpp::Rcout << "Unsupported operator: " << op << std::endl;
+    return Rcpp::wrap(NA_REAL);
     }
 
-  Rcpp::Rcout << "Unsupported operator: " << Rcpp::as< std::string >( r_operator ) << std::endl;
-  return Rcpp::wrap(NA_REAL);
+  const CompareType numeric =
+    static_cast< CompareType >( Rcpp::as< double >( r_numeric ) );
+
+  typedef itk::UnaryFunctorImageFilter< ImageType, OutputImageType, FunctorType > FilterType;
+  typename FilterType::Pointer filter = FilterType::New();
+  filter->SetInput( image );
+  filter->SetFunctor( FunctorType( opType, numeric ) );
+  filter->Update();
+  typename OutputImageType::Pointer outImage = filter->GetOutput();
+
+  return Rcpp::wrap(outImage);
 }
 
 //' Rcpp interface to antsImageComparisonImageNumeric
