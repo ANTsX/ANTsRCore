@@ -4,9 +4,40 @@
 #include <string>
 #include <RcppANTsR.h>
 #include "itkImage.h"
-#include "itkAndImageFilter.h"
-#include "itkOrImageFilter.h"
 #include "itkBinaryFunctorImageFilter.h"
+
+namespace
+{
+/*
+  Logical (not bitwise) AND and OR: each operand is TRUE when it is not 0,
+  as in R. itk::Functor::AND / OR and AndImageFilter / OrImageFilter are
+  bitwise, so labels with no bits in common gave FALSE (2 & 1 == 0) and
+  lab | FALSE returned the label instead of 1 (#194).
+*/
+template< class TInput1, class TInput2, class TOutput >
+class ANTsR_LogicalAnd
+{
+public:
+  bool operator==( const ANTsR_LogicalAnd & ) const { return true; }
+  bool operator!=( const ANTsR_LogicalAnd & ) const { return false; }
+  inline TOutput operator()( const TInput1 & A, const TInput2 & B ) const
+  {
+    return static_cast< TOutput >( ( A != TInput1( 0 ) ) && ( B != TInput2( 0 ) ) );
+  }
+};
+
+template< class TInput1, class TInput2, class TOutput >
+class ANTsR_LogicalOr
+{
+public:
+  bool operator==( const ANTsR_LogicalOr & ) const { return true; }
+  bool operator!=( const ANTsR_LogicalOr & ) const { return false; }
+  inline TOutput operator()( const TInput1 & A, const TInput2 & B ) const
+  {
+    return static_cast< TOutput >( ( A != TInput1( 0 ) ) || ( B != TInput2( 0 ) ) );
+  }
+};
+}
 
 template< class PixelType , unsigned int Dimension >
 SEXP antsImageLogicImageNumeric( typename itk::Image< PixelType , Dimension >::Pointer image, SEXP r_numeric, SEXP r_operator )
@@ -20,14 +51,16 @@ SEXP antsImageLogicImageNumeric( typename itk::Image< PixelType , Dimension >::P
     return Rcpp::wrap(NA_REAL);
   }
 
-  PixelType numeric = Rcpp::as<PixelType>( r_numeric );
+  // Only whether the numeric is 0 matters. Converting it to the pixel type
+  // first would make 256 FALSE on an unsigned char image, and 0.5 FALSE.
+  PixelType numeric = ( Rcpp::as<double>( r_numeric ) != 0 ) ? 1 : 0;
 
   if ( Rcpp::as< std::string >( r_operator ) == "&" )
   {
     typedef itk::Image< unsigned char, Dimension > OutputImageType;
 
     typedef itk::BinaryFunctorImageFilter<ImageType, ImageType, OutputImageType,
-      itk::Functor::AND<PixelType,PixelType,unsigned char> > FilterType;
+      ANTsR_LogicalAnd<PixelType,PixelType,unsigned char> > FilterType;
     typename FilterType::Pointer filter = FilterType::New();
     filter->SetInput( image );
     filter->SetConstant( numeric );
@@ -41,7 +74,7 @@ SEXP antsImageLogicImageNumeric( typename itk::Image< PixelType , Dimension >::P
     typedef itk::Image< unsigned char, Dimension > OutputImageType;
 
     typedef itk::BinaryFunctorImageFilter<ImageType, ImageType, OutputImageType,
-      itk::Functor::OR<PixelType,PixelType,unsigned char> > FilterType;
+      ANTsR_LogicalOr<PixelType,PixelType,unsigned char> > FilterType;
     typename FilterType::Pointer filter = FilterType::New();
     filter->SetInput( image );
     filter->SetConstant( numeric );
@@ -185,7 +218,8 @@ SEXP antsImageLogicImageImage( typename itk::Image< PixelType , Dimension >::Poi
   if ( Rcpp::as< std::string >( r_operator ) == "&" )
   {
     typedef itk::Image< unsigned char, Dimension > OutputImageType;
-    typedef itk::AndImageFilter<ImageType, ImageType, OutputImageType > FilterType;
+    typedef itk::BinaryFunctorImageFilter<ImageType, ImageType, OutputImageType,
+      ANTsR_LogicalAnd<PixelType,PixelType,unsigned char> > FilterType;
 
     typename FilterType::Pointer filter = FilterType::New();
     filter->SetInput1( image1 );
@@ -198,7 +232,8 @@ SEXP antsImageLogicImageImage( typename itk::Image< PixelType , Dimension >::Poi
   else if ( Rcpp::as< std::string >( r_operator ) == "|" )
   {
     typedef itk::Image< unsigned char, Dimension > OutputImageType;
-    typedef itk::OrImageFilter<ImageType, ImageType, OutputImageType > FilterType;
+    typedef itk::BinaryFunctorImageFilter<ImageType, ImageType, OutputImageType,
+      ANTsR_LogicalOr<PixelType,PixelType,unsigned char> > FilterType;
 
     typename FilterType::Pointer filter = FilterType::New();
     filter->SetInput1( image1 );
