@@ -1,3 +1,36 @@
+# ANTsRCore 0.11.0
+
+## Breaking changes
+
+* `+`, `-`, `*` and `^` on an integer image (`unsigned int` or
+  `unsigned char`) are now computed in double and return a `float` image (a
+  `double` image when the other operand is a `double` image), as `/`, `%%`
+  and `%/%` have since 0.9.0 (#242, #193). Before, the numeric was
+  converted to the pixel type first and results wrapped around:
+  `img * 0.5` gave `0` for `img == 1`, `0 - 1` gave `255` and `200 + 200`
+  gave `144` on an `unsigned char` image. Cast the result with
+  `antsImageClone(x, "unsigned char")` if you need an integer image back.
+  The Math group (`sqrt`, `log`, ...) still keeps the integer pixel type.
+* `&` and `|` on integer images are logical, not bitwise: every non-zero
+  value is `TRUE` and the result is 0 or 1 (#241, fixes #194). Before,
+  `2 & 1` gave `0`, `lab | FALSE` returned the label, and on an
+  `unsigned char` image a numeric operand of `256` or `0.5` counted as
+  `FALSE`.
+
+## Bug fixes
+
+* Comparing an integer image with a numeric compares with the numeric as a
+  double (#240, fixes #195). It was converted to the pixel type first, so
+  `img < 2.5` was `FALSE` and `img == 2.5` was `TRUE` for `img == 2`, and a
+  negative numeric was cast to unsigned. Float and double images still
+  compare in their own type.
+* Comparing an image with a numeric gives `FALSE` for `NaN` pixels with every
+  operator except `!=`, as comparing two images does. Before, `NaN < x` and
+  `NaN > x` were both `TRUE` (#240).
+* `AntsImageHeaderInfo()` no longer returns the direction matrix transposed,
+  so it agrees with the direction of the image read from the file (#239,
+  item 1 of #198).
+
 # ANTsRCore 0.10.0
 
 ## Breaking changes
