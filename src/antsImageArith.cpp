@@ -462,21 +462,16 @@ namespace itk
 
 
 /*
-  Integer division, as R does it: `/`, `%%` and `%/%` on an integer
-  ("unsigned int" / "unsigned char") image are computed in double, as R
-  promotes integers to double, and the result is returned as a float image
-  (or a double image when the other operand is a double image). Computing
-  them in the integer type truncates (5 / 2 == 2) and, for a zero divisor,
-  raises SIGFPE and kills R. Casting the inputs to float instead would round
-  unsigned int values above 2^24 and fractional R operands such as 0.3 before
-  the calculation (3 %/% 0.3 gave 9, not 10); computing in double and
-  rounding only the result avoids both.
+  Arithmetic on an integer ("unsigned int" / "unsigned char") image is
+  computed in double, as R promotes integers to double, and the result is
+  returned as a float image (or a double image when the other operand is a
+  double image). Computing in the integer type truncated and wrapped around
+  (img * 0.5 == 0 for img == 1, 0 - 1 == 255, 5 / 2 == 2, #193) and, for a
+  zero divisor, raised SIGFPE and killed R (#185). Casting the inputs to
+  float instead would round unsigned int values above 2^24 and fractional R
+  operands such as 0.3 before the calculation (3 %/% 0.3 gave 9, not 10);
+  computing in double and rounding only the result avoids both.
 */
-inline bool antsr_is_division_operator( const std::string & op )
-{
-  return ( op == "/" ) || ( op == "%%" ) || ( op == "%/%" );
-}
-
 inline bool antsr_is_integer_pixeltype( const std::string & pixeltype )
 {
   return ( pixeltype == "unsigned int" ) || ( pixeltype == "unsigned char" );
@@ -511,8 +506,7 @@ SEXP antsr_cast_to_double( SEXP r_antsimage, unsigned int dimension, bool isVect
   Rcpp::stop( "Unsupported Dimension" );
 }
 
-// Returns r_antsimage as a double image when r_operator is a division operator
-// and the image is integer-typed; otherwise returns r_antsimage unchanged.
+// Casts r_antsimage to a float image.
 template< class PixelType >
 SEXP antsr_cast_to_float( SEXP r_antsimage, unsigned int dimension, bool isVector )
 {
@@ -547,9 +541,9 @@ inline bool antsr_is_double_image( SEXP r_antsimage )
   return Rcpp::as< std::string >( antsimage.slot( "pixeltype" ) ) == "double";
 }
 
-// Returns the double result of a promoted division as a float image. Results
+// Returns the double result of a promoted operation as a float image. Results
 // that are not double images (e.g. NA for an error) are returned unchanged.
-inline SEXP antsr_division_result_to_float( SEXP r_result )
+inline SEXP antsr_promoted_result_to_float( SEXP r_result )
 {
   if ( !antsr_is_double_image( r_result ) )
     {
@@ -561,12 +555,10 @@ inline SEXP antsr_division_result_to_float( SEXP r_result )
   return antsr_cast_to_float< double >( r_result, dimension, isVector );
 }
 
-inline SEXP antsr_promote_for_division( SEXP r_antsimage, SEXP r_operator )
+// Returns r_antsimage as a double image when it is integer-typed; otherwise
+// returns r_antsimage unchanged.
+inline SEXP antsr_promote_integer_image( SEXP r_antsimage )
 {
-  if ( !antsr_is_division_operator( Rcpp::as< std::string >( r_operator ) ) )
-    {
-    return r_antsimage;
-    }
   Rcpp::S4 antsimage( r_antsimage );
   std::string pixeltype = Rcpp::as< std::string >( antsimage.slot( "pixeltype" ) );
   if ( !antsr_is_integer_pixeltype( pixeltype ) )
@@ -737,10 +729,10 @@ try
       return Rcpp::wrap( NA_REAL );
     }
 
-  Rcpp::RObject promoted( antsr_promote_for_division( r_antsimage, r_operator ) );
+  Rcpp::RObject promoted( antsr_promote_integer_image( r_antsimage ) );
   if ( promoted != r_antsimage )
     {
-    return antsr_division_result_to_float(
+    return antsr_promoted_result_to_float(
       antsImageArithImageNumeric( promoted, r_numeric, r_operator ) );
     }
 
@@ -1060,10 +1052,10 @@ try
       return Rcpp::wrap( NA_REAL );
     }
 
-  Rcpp::RObject promoted( antsr_promote_for_division( r_antsimage, r_operator ) );
+  Rcpp::RObject promoted( antsr_promote_integer_image( r_antsimage ) );
   if ( promoted != r_antsimage )
     {
-    return antsr_division_result_to_float(
+    return antsr_promoted_result_to_float(
       antsImageArithNumericImage( r_numeric, promoted, r_operator ) );
     }
 
@@ -1394,8 +1386,8 @@ try
 
   std::string pixeltype2 = Rcpp::as< std::string >( antsimage2.slot( "pixeltype" ) );
 
-  Rcpp::RObject promoted1( antsr_promote_for_division( r_antsimage1, r_operator ) );
-  Rcpp::RObject promoted2( antsr_promote_for_division( r_antsimage2, r_operator ) );
+  Rcpp::RObject promoted1( antsr_promote_integer_image( r_antsimage1 ) );
+  Rcpp::RObject promoted2( antsr_promote_integer_image( r_antsimage2 ) );
   if ( ( promoted1 != r_antsimage1 ) || ( promoted2 != r_antsimage2 ) )
     {
     // Scalar image conversion accepts mixed pixel types. Vector image conversion
@@ -1414,7 +1406,7 @@ try
       {
       return result;
       }
-    return antsr_division_result_to_float( result );
+    return antsr_promoted_result_to_float( result );
     }
 
   pixeltype = pixeltype_highest_precision( pixeltype, pixeltype2 );
