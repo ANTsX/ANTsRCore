@@ -17,7 +17,6 @@ test_that("subtraction on integer images does not wrap around (#193)", {
 })
 
 test_that("& and | on integer images are logical, not bitwise (#194)", {
-  skip_known_bug(194)
   a <- make_test_image(c(4, 4), 2, "unsigned int")
   b <- make_test_image(c(4, 4), 1, "unsigned int")
   expect_equal(img_values(antsImageLogicImageImage(a, b, "&")), 1)
