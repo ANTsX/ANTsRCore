@@ -55,7 +55,9 @@ try
     origin[i] = imageIO->GetOrigin(i);
     for (unsigned int j=0; j<numDimensions; j++)
       {
-      direction(i,j) = imageIO->GetDirection(i)[j];
+      // GetDirection(i) is the direction of axis i, which is column i of
+      // the direction matrix (as itk::Image::GetDirection() stores it)
+      direction(j,i) = imageIO->GetDirection(i)[j];
       }
     }
 
