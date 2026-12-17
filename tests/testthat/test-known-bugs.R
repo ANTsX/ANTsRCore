@@ -50,7 +50,6 @@ test_that("iterators keep working on 3D unsigned int/char images (#196)", {
 })
 
 test_that("antsImageHeaderInfo direction matches the image direction (#198)", {
-  skip_known_bug(198)
   img <- make_test_image(c(5, 6, 7), 1)
   antsImage_SetDirection(img, matrix(c(0, 1, 0, -1, 0, 0, 0, 0, 1), 3))
   f <- tempfile(fileext = ".nii.gz")
