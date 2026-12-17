@@ -3,7 +3,6 @@
 # exercised here.
 
 test_that("arithmetic on integer images is not truncated (#193)", {
-  skip_known_bug(193)
   img <- make_test_image(c(4, 4), 4, "unsigned char")
   expect_equal(img_values(antsImageArithImageNumeric(img, 0.5, "*")), 2)
   expect_equal(img_values(antsImageArithImageNumeric(img, 0.5, "+")), 4.5)
@@ -11,7 +10,6 @@ test_that("arithmetic on integer images is not truncated (#193)", {
 })
 
 test_that("subtraction on integer images does not wrap around (#193)", {
-  skip_known_bug(193)
   img <- make_test_image(c(4, 4), 0, "unsigned char")
   expect_equal(img_values(antsImageArithImageNumeric(img, 1, "-")), -1)
 })
